@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
@@ -10,7 +10,7 @@ import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, LessonView, studyPlanLink } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
-import { changeDraft, finishDraft, migrateWorkspace, type SyncedDraft } from './sync.ts'
+import { changeDraft, finishDraft, migrateWorkspace, type Workspace } from './sync.ts'
 import type { DraftConnection } from './use-draft.ts'
 import './style.css'
 
@@ -21,6 +21,19 @@ const navigation = [
 type State = ReturnType<typeof deriveState>
 type Audio = ReturnType<typeof useJapaneseAudio>
 const lastLesson = lessons[lessons.length - 1]
+
+function latestContinuation(workspace: Workspace | null) {
+  const drafts = Object.values(workspace?.drafts ?? {})
+    .filter(entry => !entry.draft.session.replaces)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  for (const { draft } of drafts) {
+    const lesson = lessons.find(lesson => lessonId(lesson.day) === draft.session.lessonId && lesson.version === draft.session.lessonVersion)
+    if (!lesson) continue
+    const { mode, check } = draft.resume
+    return { day: lesson.day, href: lessonPath(lesson, mode, mode === 'check' ? check : undefined) }
+  }
+  return null
+}
 
 function storedPreferences(): Preferences {
   try {
@@ -50,13 +63,11 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
   </details>
 }
 
-function Home({ state, ready, resume }: { state: State; ready: boolean; resume?: SyncedDraft }) {
+function Home({ state, ready, resume }: { state: State; ready: boolean; resume: ReturnType<typeof latestContinuation> }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
   const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
   const primary = scheduled ?? next
   const overdue = state.statuses.filter(status => status.schedule === 'past' && !status.finished).length
-  const resumeLesson = lessons.find(lesson => lessonId(lesson.day) === resume?.draft.session.lessonId && lesson.version === resume?.draft.session.lessonVersion)
-  const resumePosition = resumeLesson && resume?.draft.resume
   return <>
     <section className="hero">
       <div>
@@ -64,11 +75,11 @@ function Home({ state, ready, resume }: { state: State; ready: boolean; resume?:
         <h1>Japanese, one day at a time.</h1>
         <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
         <div className="actions">
-          {resumeLesson && resumePosition && <a className="button primary" href={lessonPath(resumeLesson, resumePosition.mode, resumePosition.mode === 'check' ? resumePosition.check : undefined)}>
-            Resume synced draft · Day {resumeLesson.day}
-          </a>}
-          {primary ? <a className={`button${resumePosition ? '' : ' primary'}`} href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
-            : <a className="button primary" href="#lessons">Open the roadmap</a>}
+          {resume && <a className="button primary" href={resume.href}>Continue Day {resume.day}</a>}
+          {primary && primary.day !== resume?.day
+            ? <a className={`button${resume ? '' : ' primary'}`} href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
+            : null}
+          {!primary && !resume && <a className="button primary" href="#lessons">Open the roadmap</a>}
           {ready && !state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
         </div>
       </div>
@@ -393,6 +404,7 @@ function App() {
   const [hash, setHash] = useState(window.location.hash.slice(1) || 'home')
   const [browserProgress, setBrowserProgress] = useState<Progress | null>(null)
   const account = useAccountSync()
+  const openingPortal = useRef(!window.location.hash)
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
   const [today, setToday] = useState(() => jstDate())
@@ -400,6 +412,7 @@ function App() {
   const [page, id, mode, detail] = hash.split('/')
   const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
+  const resume = latestContinuation(account.workspace)
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
   const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
@@ -423,6 +436,7 @@ function App() {
     let generation = 0
     refresh()
     const navigate = () => {
+      openingPortal.current = false
       setHash(window.location.hash.slice(1) || 'home')
     }
     const sync = (event: StorageEvent) => {
@@ -439,6 +453,13 @@ function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [])
+
+  const resumeHref = resume?.href
+  useEffect(() => {
+    if (!openingPortal.current || !account.workspace) return
+    openingPortal.current = false
+    if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
+  }, [account.workspace, resumeHref])
 
   useEffect(() => {
     if (page === 'lesson' && mode === 'study' && detail && goToActivity(detail)) return
@@ -492,11 +513,7 @@ function App() {
       const drafts = migrationDrafts()
       await account.change(workspace => migrateWorkspace(workspace, local, drafts))
     } : undefined} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else {
-    const resume = Object.values(account.workspace?.drafts ?? {}).filter(entry => !entry.draft.session.replaces)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    content = <Home state={state} ready={ready} resume={resume} />
-  }
+  else content = <Home state={state} ready={ready} resume={resume} />
 
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
