@@ -9,7 +9,7 @@ const publishable = [
   'content/curriculum.ts', 'content/kana.ts', 'content/lessons.ts', 'content/study-audio.json',
   'schemas/progress-v1.json',
   'src/account.tsx', 'src/checks.tsx', 'src/draft.ts', 'src/japanese.tsx', 'src/learner-profile.tsx', 'src/learning.ts', 'src/lesson.tsx',
-  'src/main.tsx', 'src/profile.ts', 'src/progress.ts', 'src/storage.ts', 'src/study-focus.tsx', 'src/sync.ts', 'src/use-draft.ts', 'src/style.css',
+  'src/main.tsx', 'src/profile.ts', 'src/progress.ts', 'src/storage.ts', 'src/study-focus.tsx', 'src/sync.ts', 'src/use-draft.ts', 'src/use-study-timer.ts', 'src/style.css',
 ]
 const root = resolve(import.meta.dirname, '..')
 const audioPattern = /^clip-[0-9a-f]{16}\.mp3$/

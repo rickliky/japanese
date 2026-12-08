@@ -1,7 +1,7 @@
 import { blocks, type Activity } from '../content/curriculum.ts'
 import { kanaItems } from '../content/kana.ts'
 import { lessonId, lessons } from '../content/lessons.ts'
-import { emptyProgress, validateProgress, type Session } from './progress.ts'
+import { emptyProgress, validateProgress, zeroMinutes, type Session } from './progress.ts'
 
 export const checkKinds = ['kana', 'reading', 'listening', 'vocabulary', 'grammar'] as const
 export type CheckKind = typeof checkKinds[number]
@@ -21,6 +21,44 @@ export type StudyDraft = {
   session: Session
   kana: KanaRun | null
   resume: { mode: 'study' | 'check' | 'log'; check: CheckKind; activity?: StudyActivity }
+  studyMs?: StudyTime
+}
+
+export type StudyTime = Record<Activity, number>
+export const minuteMs = 60_000
+export const maxStudyMs = 1440 * minuteMs
+export const sumStudyTime = (time: StudyTime) => Object.values(time).reduce((total, ms) => total + ms, 0)
+
+function wholeStudyMinutes(time: StudyTime): Session['minutes'] {
+  const minutes = { ...zeroMinutes }
+  for (const [activity] of blocks) minutes[activity] = Math.floor(time[activity] / minuteMs)
+  const extra = Math.floor(sumStudyTime(time) / minuteMs) - sumStudyTime(minutes)
+  // Count each completed minute once, even if it spans two activities.
+  const byRemainder = blocks.map(([activity]) => activity).sort((a, b) => time[b] % minuteMs - time[a] % minuteMs)
+  for (const activity of byRemainder.slice(0, extra)) minutes[activity]++
+  return minutes
+}
+
+export function draftStudyTime({ session, studyMs }: StudyDraft): StudyTime {
+  if (studyMs) {
+    const minutes = wholeStudyMinutes(studyMs)
+    if (blocks.every(([activity]) => minutes[activity] === session.minutes[activity])) return studyMs
+  }
+  const time = { ...zeroMinutes }
+  for (const [activity] of blocks) time[activity] = session.minutes[activity] * minuteMs
+  return time
+}
+
+export function addStudyTime(draft: StudyDraft, time: StudyTime): StudyDraft {
+  const studyMs = { ...draftStudyTime(draft) }
+  let remaining = maxStudyMs - sumStudyTime(studyMs)
+  if (remaining <= 0 || !sumStudyTime(time)) return draft
+  for (const [activity] of blocks) {
+    const added = Math.min(remaining, time[activity])
+    studyMs[activity] += added
+    remaining -= added
+  }
+  return { ...draft, studyMs, session: { ...draft.session, minutes: wholeStudyMinutes(studyMs) } }
 }
 
 export function draftKey(session: Pick<Session, 'lessonId' | 'lessonVersion' | 'replaces'>) {
@@ -56,6 +94,10 @@ export function validateDraft(key: string, draft: StudyDraft) {
     throw new Error('Invalid study activity.')
   }
   const session = draft.session
+  const time = draft.studyMs
+  if (time !== undefined && (!time || Object.keys(time).length !== blocks.length
+    || !blocks.every(([activity]) => Number.isSafeInteger(time[activity]) && time[activity] >= 0)
+    || sumStudyTime(time) > maxStudyMs)) throw new Error('Invalid tracked study time.')
   // A partial draft may have a blank date or unfinished conversation fields.
   validateProgress({
     ...emptyProgress,

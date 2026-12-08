@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNod
 import { blocks, dailyMinutes, kanaPassRatio, rubric, skillLabels, sourceLabels, supportedPassScore, type Activity } from '../content/curriculum.ts'
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
 import { CheckExercise, GuidedNamePractice, ReviewDeck } from './checks.tsx'
-import { checkKinds, draftKey, type CheckKind, type KanaRun, type StudyActivity, type StudyDraft } from './draft.ts'
+import { addStudyTime, checkKinds, draftKey, draftStudyTime, sumStudyTime, type CheckKind, type KanaRun, type StudyActivity, type StudyDraft } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { PersonalPractice } from './learner-profile.tsx'
 import { completedStudySteps, currentIntroductionId, introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
@@ -12,6 +12,7 @@ import { errorMessage, recordId } from './storage.ts'
 import { StudyFocus } from './study-focus.tsx'
 import { studyConflict } from './sync.ts'
 import { useStudyDraft, type DraftConnection } from './use-draft.ts'
+import { useStudyTimer } from './use-study-timer.ts'
 
 export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study', section?: CheckKind | StudyActivity) =>
   `#lesson/${lessonId(lesson.day)}/${mode}${section ? `/${section}` : ''}`
@@ -48,6 +49,11 @@ export function LessonDate({ schedule }: { schedule: LessonSchedule }) {
 
 const assessmentForStep: Partial<Record<Activity, keyof DailyAssessment['marks']>> = {
   kana: 'kana', listening: 'listening', speaking: 'speaking', interview: 'reading',
+}
+
+function studyTimeLabel(ms: number) {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} sec`
 }
 
 function StudyGuide({ lesson, reviewCount, completed, marks, moveTo }: {
@@ -142,7 +148,7 @@ function ActivitySection({ activity, title, lesson, steps, moveTo, children }: {
   const index = blocks.findIndex(([key]) => key === activity)
   const id = `activity-${activity}`
   const next = blocks[index + 1]
-  return <section className="panel study-activity" id={id} tabIndex={-1} aria-labelledby={`${id}-title`}>
+  return <section className="panel study-activity" id={id} tabIndex={-1} aria-labelledby={`${id}-title`} data-study-activity={activity}>
     <p className="eyebrow">{String(index + 1).padStart(2, '0')} · {blocks[index][2]} minutes</p>
     <h2 id={`${id}-title`}>{title}</h2>
     <StudyFocus expectation={lesson.guide.expectations[activity]} />
@@ -168,10 +174,10 @@ function InlineCheck({ kind, label, mark, children }: {
   </details>
 }
 
-function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo }: {
+function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo, timer }: {
   exercise: Omit<ComponentProps<typeof CheckExercise>, 'kind' | 'record'>
   reviewIds: string[]; record: (check: Check, section: LessonSection) => void
-  profile?: LearnerProfile; steps: StepChecklist; moveTo: MoveTo
+  profile?: LearnerProfile; steps: StepChecklist; moveTo: MoveTo; timer: ReturnType<typeof useStudyTimer>
 }) {
   const { lesson, preferences, audio, recorded, marks } = exercise
   const priority = new Set(lesson.guide.priorityWords)
@@ -184,7 +190,8 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo }: {
   </InlineCheck>
   return <>
     <StudyGuide lesson={lesson} reviewCount={reviewIds.length} completed={steps.completed} marks={marks} moveTo={moveTo} />
-    {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1} aria-labelledby="activity-review-title">
+    {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1}
+      aria-labelledby="activity-review-title" data-study-activity="vocabulary">
       <h2 id="activity-review-title">Begin with retrieval</h2>
       <StudyFocus expectation={{
         focus: 'Say the answer from memory before you reveal it.',
@@ -237,6 +244,14 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo }: {
       <SpeakingModels lesson={lesson} preferences={preferences} audio={audio} />
       <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} audio={audio} />
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
+      <details>
+        <summary>Practising with a friend or voice tutor away from this page?</summary>
+        <p>Start the speaking timer before you switch apps. It runs for up to 10 minutes with this lesson open. Stop it when you finish.</p>
+        <button type="button" onClick={timer.toggleAway} disabled={timer.status === 'different-date'}>
+          {timer.status === 'away' ? 'Stop off-page speaking timer' : 'Start off-page speaking timer'}
+        </button>
+      </details>
+      {timer.status === 'away' && <p role="status">Off-page speaking timer running.</p>}
       <FriendSheet lesson={lesson} />
       <InlineCheck kind="speaking" label="Speaking check" mark={marks.speaking}>
         <EvidenceForm lesson={lesson} speakingOnly record={check => record(check, 'check-speaking')} />
@@ -362,32 +377,48 @@ function EvidenceForm({ lesson, record, speakingOnly = false }: { lesson: Lesson
   </fieldset>
 }
 
-function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, synced }: {
+const sessionFormId = 'study-session-form'
+
+function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, synced, studyMs, message }: {
   draft: Session; setDraft: (patch: Partial<Session>) => void; lesson: Lesson; record: (check: Check) => void;
-  save: (event: FormEvent) => void; busy: boolean; revision?: Session; synced: boolean
+  save: (event: FormEvent) => void; busy: boolean; revision?: Session; synced: boolean; studyMs: number; message: string
 }) {
   const itemIds = introducedBy(lesson)
   const introduced = new Set(draft.introduced.map(currentIntroductionId))
   const oral = oralSkills.map(skill => ({
     skill, check: draft.checks.findLast(check => check.skill === skill),
   }))
+  const dateAndTime = <>
+    <label>Study date (JST)<input type="date" required max={jstDate()} value={draft.date} onChange={event => setDraft({ date: event.target.value })} /></label>
+    <fieldset>
+      <legend>Actual activity minutes</legend>
+      <div className="form-grid">
+        {blocks.map(([key, name, planned]) => <label key={key}>{name} <small>· plan {planned}</small>
+          <input type="number" inputMode="numeric" min="0" max="1440" step="1" value={draft.minutes[key] || ''}
+            onChange={event => setDraft({ minutes: { ...draft.minutes, [key]: Number(event.target.value) } })} />
+        </label>)}
+      </div>
+    </fieldset>
+  </>
+  const saveButton = <button className="primary" disabled={busy} type="submit">
+    {busy ? 'Saving…' : `Save ${revision ? 'correction' : 'study session'} ${synced ? 'and sync' : 'locally'}`}
+  </button>
   return <section className="panel study-activity" id="activity-log" tabIndex={-1} aria-labelledby="session-log-title">
-    <h2 id="session-log-title">{revision ? 'Correct a saved session' : 'Log your time and save'}</h2>
+    <h2 id="session-log-title">{revision ? 'Correct a saved session' : 'Save your session'}</h2>
     {revision
       ? <p>This correction will supersede the original in totals. Both versions stay in history.</p>
-      : <p>Enter the minutes you actually studied. Save whenever you stop, even if you still have checks left. All attempts in this draft will be saved.</p>}
-    <form onSubmit={save} className="stack">
-      <label>Study date (JST)<input type="date" required max={jstDate()} value={draft.date} onChange={event => setDraft({ date: event.target.value })} /></label>
-      <fieldset>
-        <legend>Actual activity minutes</legend>
-        <div className="form-grid">
-          {blocks.map(([key, name, planned]) => <label key={key}>{name} <small>· plan {planned}</small>
-            <input type="number" inputMode="numeric" min="0" max="1440" step="1" value={draft.minutes[key] || ''}
-              onChange={event => setDraft({ minutes: { ...draft.minutes, [key]: Number(event.target.value) } })} />
-          </label>)}
-        </div>
-        <p><strong>{totalMinutes(draft.minutes)} minutes</strong> logged in this draft</p>
-      </fieldset>
+      : <p>Time is tracked automatically. Save whenever you stop, even if you still have checks left.</p>}
+    <form id={sessionFormId} onSubmit={save} className="stack">
+      {message && <p role="alert" className="error">{message}</p>}
+      {revision ? dateAndTime : <>
+        <p><strong>{studyTimeLabel(studyMs)}</strong> this session · {totalMinutes(draft.minutes)} whole minutes so far</p>
+        <p className="muted">{draft.date ? `${formatStudyDate(draft.date)} JST` : 'Study date not set'}</p>
+        <div>{saveButton}</div>
+        <details onInvalid={event => { event.currentTarget.open = true }}>
+          <summary>Adjust recorded time or date (optional)</summary>
+          {dateAndTime}
+        </details>
+      </>}
       {revision && <fieldset>
         <legend>Study steps done</legend>
         {blocks.map(([key, name]) => <label className="toggle" key={key}>
@@ -450,9 +481,7 @@ function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, sy
       </div>
       <label>Notes, errors and next action (optional)<textarea value={draft.notes} maxLength={2000}
         onChange={event => setDraft({ notes: event.target.value })} /></label>
-      <button className="primary" disabled={busy} type="submit">
-        {busy ? 'Saving…' : `Save ${revision ? 'correction' : 'study session'} ${synced ? 'and sync' : 'locally'}`}
-      </button>
+      {revision && saveButton}
     </form>
   </section>
 }
@@ -471,8 +500,9 @@ function newDraft(lesson: Lesson, revision?: Session): Session {
 
 const assessmentLabels = { met: 'Passed', practice: 'Retake required', unassessed: 'Not assessed' }
 
-function DailyResults({ lesson, assessment, hasDraft, saved, schedule, moveTo }: {
+function DailyResults({ lesson, assessment, hasDraft, saved, schedule, moveTo, busy, saveError, studyMs }: {
   lesson: Lesson; assessment: DailyAssessment; hasDraft: boolean; saved: boolean; schedule: LessonSchedule; moveTo: MoveTo
+  busy: boolean; saveError: string; studyMs: number
 }) {
   const { marks, metCount, targetCount, kanaTotal, bestKana, studyMinutes } = assessment
   const targets = {
@@ -501,11 +531,16 @@ function DailyResults({ lesson, assessment, hasDraft, saved, schedule, moveTo }:
         </dd>
       </div>)}
     </dl>
+    {studyMs >= 1000 && <p>Time tracked this session: <strong>{studyTimeLabel(studyMs)}</strong></p>}
     <div className="actions">
       {schedule.complete && nextLesson && <a className="button primary" href={lessonPath(nextLesson)}>Open Day {nextLesson.day}</a>}
-      <button className={schedule.complete && nextLesson ? undefined : 'primary'} type="button" onClick={() => moveTo('log')}>Log time and save</button>
+      <button className={schedule.complete && nextLesson ? undefined : 'primary'} type="submit" form={sessionFormId} disabled={busy}>
+        {busy ? 'Saving…' : 'Save session'}
+      </button>
+      <button type="button" onClick={() => moveTo('log')}>Review time or add notes</button>
       <a href="#progress">View saved progress</a>
     </div>
+    {saveError && <p className="error">{saveError}</p>}
   </section>
 }
 
@@ -531,21 +566,32 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
   const draft = workspace.draft.session
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const timer = useStudyTimer(draft.id, draft.date, !revision, (time, id, date) => workspace.edit(current => {
+    if (current.session.id !== id || current.session.date !== date) return current
+    const timed = addStudyTime(current, time)
+    if (current.resume.mode !== 'study' || current.resume.activity || timed === current) return timed
+    const activity = blocks.find(([key]) => time[key] > 0)?.[0]
+    return activity ? { ...timed, resume: resumeAt(activity) } : timed
+  }))
+  const studyMs = sumStudyTime(draftStudyTime(workspace.draft)) + timer.pendingMs
 
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (busy) return
     setMessage('')
-    if (!revision && !totalMinutes(draft.minutes) && !draft.checks.length && !draft.notes.trim() && !draft.introduced.length && !draft.completedActivities?.length) {
-      setMessage('Add actual study minutes, a check, a completed step, or notes before saving.')
+    if (!revision && studyMs < 1000 && !draft.checks.length && !draft.notes.trim() && !draft.introduced.length && !draft.completedActivities?.length) {
+      setMessage('There’s nothing to save yet. Open a study step or record an attempt first.')
       return
     }
     setBusy(true)
+    timer.hold()
     try {
       await workspace.finish(onSave)
       audio.stop()
       if (revision) window.location.hash = 'progress'
       else onFinished()
     } catch (error) {
+      timer.release()
       setMessage(errorMessage(error))
     } finally {
       setBusy(false)
@@ -572,6 +618,7 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
   }
   const moveTo: MoveTo = section => {
     audio.stop()
+    if (timer.status === 'away' && (section === 'results' || section === 'log')) timer.toggleAway()
     if (goToActivity(section) && section !== 'plan' && workspace.hasDraft) {
       const resume = resumeAt(section)
       workspace.edit(current => current.resume.mode === resume.mode && current.resume.check === resume.check && current.resume.activity === resume.activity
@@ -583,6 +630,14 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
   const start = reviewIds.length > 0 ? 'review' : unfinished?.[0] ?? 'results'
   const resumeSection = lessonSection(resume.mode, resume.mode === 'check' ? resume.check : resume.activity)
   const canResume = workspace.hasDraft && resumeSection && (resumeSection !== 'review' || reviewIds.length > 0)
+  const timingStatus = {
+    waiting: 'Starts automatically when you reach a study step.',
+    running: 'Tracking time on this step.',
+    idle: 'Paused after 3 minutes without activity. Tap or scroll to continue.',
+    paused: 'Paused. Resume when you’re ready.',
+    away: 'Tracking your off-page speaking practice.',
+    'different-date': 'Save this draft before tracking time for a new JST study date.',
+  }[timer.status]
   return <>
     <section className="lesson-cover">
       <div>
@@ -604,8 +659,14 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
     </section>
     {!revision && <nav className="actions lesson-shortcuts" aria-label="Lesson shortcuts">
       <button type="button" onClick={() => moveTo('results')}>Check results</button>
-      <button type="button" onClick={() => moveTo('log')}>Log time and save</button>
+      <button type="button" onClick={() => moveTo('log')}>Save progress</button>
     </nav>}
+    {!revision && <section className="panel study-timer" aria-label="Study timer">
+      <div><strong>Study timer · {studyTimeLabel(studyMs)}</strong><div className="muted">{timingStatus}</div></div>
+      <button type="button" onClick={timer.togglePause} disabled={timer.status === 'different-date'}>
+        {timer.status === 'paused' ? 'Resume timer' : 'Pause timer'}
+      </button>
+    </section>}
     {workspace.status && <p role="status" className="draft-status">{workspace.status}</p>}
     {workspace.needsSync && <div className="actions">
       {workspace.status === studyConflict ? <button type="button" onClick={() => {
@@ -616,13 +677,17 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
     </div>}
     {!revision && <>
       <LessonStudy exercise={{ lesson, preferences, audio, run: workspace.draft.kana, changeKana, recorded: draft.checks, marks: assessment.marks }}
-        reviewIds={reviewIds} record={record} profile={profile} steps={steps} moveTo={moveTo} />
-      <DailyResults lesson={lesson} assessment={assessment} hasDraft={workspace.hasDraft} saved={saved} schedule={schedule} moveTo={moveTo} />
+        reviewIds={reviewIds} record={record} profile={profile} steps={steps} moveTo={moveTo} timer={timer} />
+      <DailyResults lesson={lesson} assessment={assessment} hasDraft={workspace.hasDraft} saved={saved} schedule={schedule} moveTo={moveTo}
+        busy={busy} saveError={message} studyMs={studyMs} />
     </>}
-    <SessionForm draft={draft} setDraft={patch => workspace.edit(current => ({
-      ...current, resume: resumeAt('log'), session: { ...current.session, ...patch },
-    }))}
-      lesson={lesson} record={check => record(check, 'log')} save={save} busy={busy} revision={revision} synced={!!cloud} />
-    {message && <p role="alert" className="error">{message}</p>}
+    <SessionForm draft={draft} setDraft={patch => {
+      if (patch.minutes || patch.date !== undefined) timer.hold()
+      workspace.edit(current => ({
+        ...current, ...(patch.minutes && { studyMs: undefined }), resume: resumeAt('log'), session: { ...current.session, ...patch },
+      }))
+      if (patch.minutes || patch.date !== undefined) timer.release()
+    }}
+      lesson={lesson} record={check => record(check, 'log')} save={save} busy={busy} revision={revision} synced={!!cloud} studyMs={studyMs} message={message} />
   </>
 }

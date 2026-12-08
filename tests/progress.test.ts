@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { kanaItems } from '../content/kana.ts'
 import { grammarId, japaneseText, lessonId, lessons } from '../content/lessons.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
-import { draftKey, type StudyDraft } from '../src/draft.ts'
+import { addStudyTime, draftKey, draftStudyTime, validateDraft, type StudyDraft } from '../src/draft.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
@@ -69,6 +69,19 @@ test('blank state has no assessed skills, start date or due review', () => {
   assert.deepEqual(blank.reviews, [])
   assert.equal(jstDate(new Date('2026-12-07T15:05:00Z')), date)
   assert.equal(validDate('2026-02-30'), false)
+})
+
+test('draft timing keeps partial minutes across activities and preserves prior manual time', () => {
+  const original: StudyDraft = {
+    session: makeSession(0, { minutes: { ...zeroMinutes, speaking: 5 } }),
+    resume: { mode: 'study', check: 'kana' },
+    kana: null,
+  }
+  const first = addStudyTime(original, { ...zeroMinutes, kana: 35_000 })
+  const restored = validateDraft(draftKey(first.session), JSON.parse(JSON.stringify(first)))
+  const second = addStudyTime(restored, { ...zeroMinutes, vocabulary: 30_000 })
+  assert.deepEqual(second.session.minutes, { ...zeroMinutes, speaking: 5, kana: 1 })
+  assert.deepEqual(draftStudyTime(second), { ...zeroMinutes, speaking: 300_000, kana: 35_000, vocabulary: 30_000 })
 })
 
 test('first lesson advances on objective and oral evidence rather than minutes or page visits', () => {

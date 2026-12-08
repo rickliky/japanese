@@ -153,6 +153,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 }
 .lesson-shortcuts { margin-block: 1rem; }
 .lesson-cover .lesson-shortcuts { margin-bottom: 0; }
+.study-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; }
 .activity-number {
   display: inline-grid; place-items: center; flex: none; width: 1.65rem; height: 1.65rem;
   border-radius: .4rem; background: #e7eee3; color: var(--dark); font-size: .8rem; font-weight: 750;
