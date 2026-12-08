@@ -59,6 +59,26 @@ export async function updateProgress(incoming: Progress): Promise<Progress> {
   })
 }
 
+async function accountStorageRequest<T>(mode: IDBTransactionMode, request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await connect()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('store', mode)
+    const operation = request(transaction.objectStore('store'))
+    transaction.oncomplete = () => resolve(operation.result)
+    transaction.onabort = () => reject(transaction.error)
+  })
+}
+
+// Auth data has a separate key and never enters study exports or localStorage.
+export const accountStorage = {
+  getItem: (key: string) => accountStorageRequest<string | undefined>('readonly', store => store.get(`account:${key}`))
+    .then(value => value ?? null),
+  setItem: (key: string, value: string) => accountStorageRequest('readwrite', store => store.put(value, `account:${key}`))
+    .then(() => undefined),
+  removeItem: (key: string) => accountStorageRequest('readwrite', store => store.delete(`account:${key}`))
+    .then(() => undefined),
+}
+
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export function recordId(prefix: 'plan' | 'session') {

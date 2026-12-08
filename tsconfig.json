@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["src", "content", "scripts/**/*.ts", "tests", "playwright.config.ts"]
+  "include": ["src", "content", "scripts/**/*.ts", "tests", "playwright*.config.ts"]
 }

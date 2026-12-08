@@ -92,6 +92,12 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .metrics dt { font-weight: 700; }
 .metrics dd { margin: 0; overflow-wrap: anywhere; }
 .error { color: #8b2e22; }
+.account-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap;
+  border: 1px solid #cad8c8; background: #edf3e9; border-radius: .65rem; padding: .4rem .8rem; margin-bottom: .7rem;
+}
+.account-bar .actions, .account-bar p:last-child { margin-bottom: 0; }
+.account-bar form { max-width: 32rem; padding-bottom: .5rem; }
 
 .lesson-cover {
   display: grid;

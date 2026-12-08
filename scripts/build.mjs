@@ -8,10 +8,14 @@ const publishable = [
   'index.html',
   'content/curriculum.ts', 'content/kana.ts', 'content/lessons.ts',
   'schemas/progress-v1.json',
-  'src/checks.tsx', 'src/japanese.tsx', 'src/learning.ts', 'src/lesson.tsx',
-  'src/main.tsx', 'src/progress.ts', 'src/storage.ts', 'src/style.css',
+  'src/account.tsx', 'src/checks.tsx', 'src/draft.ts', 'src/japanese.tsx', 'src/learning.ts', 'src/lesson.tsx',
+  'src/main.tsx', 'src/progress.ts', 'src/storage.ts', 'src/sync.ts', 'src/use-draft.ts', 'src/style.css',
 ]
 const root = resolve(import.meta.dirname, '..')
+const { NIHONGO_PUBLIC_SUPABASE_URL: supabaseUrl, NIHONGO_PUBLIC_SUPABASE_KEY: supabaseKey } = process.env
+if ((supabaseUrl || supabaseKey) && (!supabaseUrl?.startsWith('https://') || !supabaseKey?.startsWith('sb_publishable_'))) {
+  throw new Error('Online sync requires an HTTPS Supabase URL and an sb_publishable_ key.')
+}
 const stage = await mkdtemp(join(root, '.site-'))
 const stagedOutput = join(stage, 'output')
 const output = join(root, 'dist')
@@ -64,7 +68,7 @@ async function verifyArtifact(directory) {
   for (const file of ['index.html', ...assets.map(asset => `assets/${asset}`)]) {
     if (!(await lstat(join(directory, file))).isFile()) throw new Error(`Expected a regular Pages file: ${file}`)
     const text = await readFile(join(directory, file), 'utf8')
-    if (/sourceMappingURL=|-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[\w]+|gh[pousr]_[a-zA-Z0-9]{20,}|NIHONGO_PRIVATE_SENTINEL/.test(text)) {
+    if (/sourceMappingURL=|-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[\w]+|gh[pousr]_[a-zA-Z0-9]{20,}|sb_secret_[\w-]{20,}|sbp_[a-zA-Z0-9]{30,}|NIHONGO_PRIVATE_SENTINEL/.test(text)) {
       throw new Error(`Nonpublishable data in ${file}.`)
     }
   }

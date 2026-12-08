@@ -4,6 +4,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   envDir: false,
+  envPrefix: 'NIHONGO_PUBLIC_',
   server: {
     fs: {
       deny: [

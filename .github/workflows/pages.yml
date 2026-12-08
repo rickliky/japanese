@@ -19,6 +19,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          NIHONGO_PUBLIC_SUPABASE_URL: ${{ vars.NIHONGO_PUBLIC_SUPABASE_URL }}
+          NIHONGO_PUBLIC_SUPABASE_KEY: ${{ vars.NIHONGO_PUBLIC_SUPABASE_KEY }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

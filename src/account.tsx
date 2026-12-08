@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { errorMessage } from './storage.ts'
+import { emptyWorkspace, fetchWorkspace, saveWorkspace, supabase, type ChangeWorkspace, type Workspace } from './sync.ts'
+
+export function useAccountSync() {
+  const [userId, setUserId] = useState<string | null>(null)
+  const [checking, setChecking] = useState(!!supabase)
+  const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [status, setStatus] = useState('')
+  const [pending, setPending] = useState(0)
+  const active = useRef<string | null>(null)
+  const revision = useRef(-1)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
+  function apply(user: string, row: Awaited<ReturnType<typeof fetchWorkspace>>) {
+    if (active.current !== user || row.revision < revision.current) return
+    revision.current = row.revision
+    setWorkspace(row.workspace)
+  }
+
+  async function refresh(user = active.current) {
+    if (!user) return
+    try {
+      apply(user, await fetchWorkspace(user))
+      if (active.current === user) setStatus('')
+    } catch (error) {
+      if (active.current === user) setStatus(errorMessage(error))
+    }
+  }
+
+  useEffect(() => {
+    if (!supabase) return
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setChecking(false)
+      const id = session?.user.id ?? null
+      if (active.current === id) return
+      active.current = id
+      revision.current = -1
+      setUserId(id)
+      setWorkspace(null)
+      setStatus('')
+      setPending(0)
+    })
+    const update = () => { void refresh() }
+    window.addEventListener('focus', update)
+    window.addEventListener('online', update)
+    return () => {
+      subscription.unsubscribe()
+      window.removeEventListener('focus', update)
+      window.removeEventListener('online', update)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (userId) void refresh(userId)
+  }, [userId])
+
+  function change(update: ChangeWorkspace) {
+    const user = active.current
+    if (!user) return Promise.reject(new Error('Sign in to sync your study records.'))
+    setPending(count => count + 1)
+    const operation = queue.current.then(async () => {
+      if (active.current !== user) throw new Error('This account is no longer signed in.')
+      const row = await saveWorkspace(user, update)
+      apply(user, row)
+      if (active.current === user) setStatus('')
+      return row.workspace
+    }).catch(error => {
+      if (active.current === user) setStatus(errorMessage(error))
+      throw error
+    }).finally(() => {
+      if (active.current === user) setPending(count => Math.max(0, count - 1))
+    })
+    queue.current = operation.catch(() => {})
+    return operation
+  }
+
+  async function readCurrent() {
+    const user = active.current
+    if (!user) return emptyWorkspace
+    await queue.current
+    const row = await fetchWorkspace(user)
+    if (active.current !== user) throw new Error('This account is no longer signed in.')
+    apply(user, row)
+    return row.workspace
+  }
+
+  return { userId, checking, workspace, status, pending, change, refresh, readCurrent }
+}
+
+type Account = ReturnType<typeof useAccountSync>
+
+export function AccountPanel({ account }: { account: Account }) {
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [fromLink] = useState(() => {
+    const url = new URL(window.location.href)
+    return url.searchParams.has('code') || url.searchParams.has('error_code') || /(?:^|[#&])error_code=/.test(url.hash)
+  })
+  const [message, setMessage] = useState('')
+  if (!supabase) return null
+  const client = supabase
+
+  async function signIn(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setMessage('')
+    try {
+      const { error } = await client.auth.signInWithOtp({
+        email: email.trim(),
+        options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+      })
+      if (error) throw error
+      setSent(true)
+    } catch (error) {
+      setMessage(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOut() {
+    const { error } = await client.auth.signOut({ scope: 'local' })
+    if (error) setMessage(error.message)
+    else setSent(false)
+  }
+
+  if (account.checking) return <p role="status">Checking your study sign-in…</p>
+  if (account.userId) return <section className="account-bar" aria-label="Study account">
+    <div>
+      <strong role="status">{account.pending ? 'Syncing…' : account.status ? 'Sync needs attention' : account.workspace ? 'Synced' : 'Loading your study account…'}</strong>
+      {account.status && <p className="error">{account.status}</p>}
+      {message && <p role="alert" className="error">{message}</p>}
+    </div>
+    <div className="actions">
+      {account.status && <button type="button" onClick={() => void account.refresh()}>Check connection</button>}
+      <button type="button" disabled={account.pending > 0} onClick={signOut}>Sign out</button>
+    </div>
+  </section>
+
+  return <details className="account-bar" open={fromLink || undefined}>
+    <summary>Sign in to sync your progress</summary>
+    <form className="stack" onSubmit={signIn}>
+      <p>Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.</p>
+      {sent ? <p role="status">Check your email. Open the sign-in link in the same browser that requested it.</p> : <label>Email address
+        <input type="email" autoComplete="email" value={email} required onChange={event => setEmail(event.target.value)} />
+      </label>}
+      <div className="actions">
+        {sent ? <button type="button" onClick={() => { setSent(false); setMessage('') }}>Back to email</button>
+          : <button className="primary" type="submit" disabled={busy}>Email me a sign-in link</button>}
+      </div>
+      {(message || (fromLink && !sent)) && <p role="alert" className="error">
+        {message || 'The sign-in link didn’t complete. Request a fresh link and open it in this browser.'}
+      </p>}
+    </form>
+  </details>
+}

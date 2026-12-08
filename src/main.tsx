@@ -3,12 +3,15 @@ import { createRoot } from 'react-dom/client'
 import { checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
-import { checkKinds } from './checks.tsx'
+import { AccountPanel, useAccountSync } from './account.tsx'
+import { checkKinds, draftKey, migrationDrafts } from './draft.ts'
 import { defaultPreferences, Japanese, type Preferences, useJapaneseAudio } from './japanese.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, LessonView, studyPlanLink } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
+import { changeDraft, finishDraft, migrateWorkspace, type SyncedDraft } from './sync.ts'
+import type { DraftConnection } from './use-draft.ts'
 import './style.css'
 
 const navigation = [
@@ -47,11 +50,13 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
   </details>
 }
 
-function Home({ state, ready }: { state: State; ready: boolean }) {
+function Home({ state, ready, resume }: { state: State; ready: boolean; resume?: SyncedDraft }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
   const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
   const primary = scheduled ?? next
   const overdue = state.statuses.filter(status => status.schedule === 'past' && !status.finished).length
+  const resumeLesson = lessons.find(lesson => lessonId(lesson.day) === resume?.draft.session.lessonId && lesson.version === resume?.draft.session.lessonVersion)
+  const resumePosition = resumeLesson && resume?.draft.resume
   return <>
     <section className="hero">
       <div>
@@ -59,7 +64,10 @@ function Home({ state, ready }: { state: State; ready: boolean }) {
         <h1>Japanese, one day at a time.</h1>
         <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
         <div className="actions">
-          {primary ? <a className="button primary" href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
+          {resumeLesson && resumePosition && <a className="button primary" href={lessonPath(resumeLesson, resumePosition.mode, resumePosition.mode === 'check' ? resumePosition.check : undefined)}>
+            Resume synced draft · Day {resumeLesson.day}
+          </a>}
+          {primary ? <a className={`button${resumePosition ? '' : ' primary'}`} href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
             : <a className="button primary" href="#lessons">Open the roadmap</a>}
           {ready && !state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
         </div>
@@ -191,7 +199,7 @@ function Interview({ preferences }: { preferences: Preferences }) {
   </>
 }
 
-function PlanForm({ plan, save }: { plan: Plan | null; save: (plan: Plan) => Promise<void> }) {
+function PlanForm({ plan, save, synced }: { plan: Plan | null; save: (plan: Plan) => Promise<void>; synced: boolean }) {
   const [start, setStart] = useState(plan?.startDate ?? '')
   const [interview, setInterview] = useState(plan?.interviewDate ?? '')
   const [busy, setBusy] = useState(false)
@@ -220,7 +228,9 @@ function PlanForm({ plan, save }: { plan: Plan | null; save: (plan: Plan) => Pro
     </div>
     <div className="actions">
       <button type="button" onClick={() => setStart(jstDate())}>Use today for Day 1</button>
-      <button className="primary" type="submit" disabled={busy || (start === (plan?.startDate ?? '') && interview === (plan?.interviewDate ?? ''))}>Save plan locally</button>
+      <button className="primary" type="submit" disabled={busy || (start === (plan?.startDate ?? '') && interview === (plan?.interviewDate ?? ''))}>
+        {synced ? 'Save and sync plan' : 'Save plan locally'}
+      </button>
     </div>
     {message && <p role="alert" className="error">{message}</p>}
   </form>
@@ -233,7 +243,9 @@ const checkpointNames = {
   conversationMinutes: 'Longest supported conversation (min)', introSeconds: 'Longest prepared introduction (sec)',
 }
 
-function ProgressView({ data, state, update }: { data: Progress; state: State; update: (progress: Progress) => Promise<void> }) {
+function ProgressView({ data, state, update, readCurrent, migrate }: {
+  data: Progress; state: State; update: (progress: Progress) => Promise<void>; readCurrent: () => Promise<Progress>; migrate?: () => Promise<void>
+}) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -248,7 +260,7 @@ function ProgressView({ data, state, update }: { data: Progress; state: State; u
     setMessage('')
     setBusy(true)
     try {
-      const latest = await readProgress()
+      const latest = await readCurrent()
       const url = URL.createObjectURL(new Blob([encodeProgress(latest)], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = url
@@ -277,7 +289,7 @@ function ProgressView({ data, state, update }: { data: Progress; state: State; u
     try {
       if (file.size > maxImportBytes) throw new Error('Progress file exceeds 5 MB.')
       await update(parseProgress(await file.text()))
-      setMessage('Validated and merged into this browser.')
+      setMessage(migrate ? 'Validated and synced to your study account.' : 'Validated and merged into this browser.')
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
@@ -289,22 +301,35 @@ function ProgressView({ data, state, update }: { data: Progress; state: State; u
     <h1>Progress and evidence</h1>
     <div className="tiles">
       <section className="panel">
-        <h2>Save and transfer</h2>
-        <p>{data.sessions.length || data.plans.length
+        <h2>{migrate ? 'Synced progress and backup' : 'Save and transfer'}</h2>
+        <p>{migrate ? 'Your saved sessions sync between devices signed in to this account.' : data.sessions.length || data.plans.length
           ? exported === fingerprint(data) ? 'Current saved records were exported from this browser.' : 'Saved in this browser. Current records have not been exported here.'
           : 'No saved records in this browser.'}</p>
-        <p>Drafts are separate. Save a session before exporting it. Export creates a file; there is no automatic sync or visibility into private canonical commits.</p>
+        <p>Exports include the plan and finished session records. Save a session before including it in a backup.</p>
         <div className="actions">
           <button type="button" className="primary" onClick={exportFile} disabled={busy}>Export progress JSON</button>
           <label>Import progress JSON<input type="file" accept=".json,application/json" disabled={busy} onChange={importFile} /></label>
         </div>
+        {migrate && <button type="button" disabled={busy} onClick={async () => {
+          setBusy(true)
+          setMessage('')
+          setError('')
+          try {
+            await migrate()
+            setMessage('This browser’s existing plan, results, and supported drafts were brought into your account.')
+          } catch (cause) {
+            setError(errorMessage(cause))
+          } finally {
+            setBusy(false)
+          }
+        }}>Bring over this browser’s progress</button>}
         {message && <p role="status">{message}</p>}
         {error && <p role="alert" className="error">{error}</p>}
       </section>
       <section className="panel study-activity" id="study-plan" tabIndex={-1} aria-labelledby="study-plan-heading">
         <h2 id="study-plan-heading">Study plan</h2>
         <p>{state.plannedMinutes === null ? 'Set your Day 1 date to schedule one lesson per calendar day in Japan time.' : `${state.adherenceStatus}: ${state.actualMinutes} actual / ${state.plannedMinutes} planned minutes through ${state.asOf} JST.`}</p>
-        <PlanForm key={state.plan?.id ?? 'baseline'} plan={state.plan} save={plan => update({ ...emptyProgress, plans: [plan] })} />
+        <PlanForm key={state.plan?.id ?? 'baseline'} plan={state.plan} save={plan => update({ ...emptyProgress, plans: [plan] })} synced={!!migrate} />
       </section>
     </div>
     <section className="panel">
@@ -366,13 +391,15 @@ function ProgressView({ data, state, update }: { data: Progress; state: State; u
 
 function App() {
   const [hash, setHash] = useState(window.location.hash.slice(1) || 'home')
-  const [progress, setProgress] = useState<Progress | null>(null)
+  const [browserProgress, setBrowserProgress] = useState<Progress | null>(null)
+  const account = useAccountSync()
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
   const [today, setToday] = useState(() => jstDate())
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
   const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
+  const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
   const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
@@ -388,7 +415,7 @@ function App() {
       // Cancel the effect's previous read before applying a newer one.
       const read = ++generation
       void readProgress().then(value => {
-        if (alive && read === generation) { setProgress(value); setError('') }
+        if (alive && read === generation) { setBrowserProgress(value); setError('') }
       }, cause => {
         if (alive && read === generation) setError(`Browser progress could not load: ${errorMessage(cause)}`)
       })
@@ -426,25 +453,50 @@ function App() {
   }, [hash, page, id, mode, detail, ready])
 
   async function apply(incoming: Progress) {
+    if (account.userId) {
+      await account.change(workspace => migrateWorkspace(workspace, incoming, {}))
+      return
+    }
     const updated = await updateProgress(incoming)
-    setProgress(updated)
+    setBrowserProgress(updated)
     try { localStorage.setItem('nihongo-storage-change', `${Date.now()}:${Math.random()}`) } catch { /* Other tabs refresh on focus. */ }
   }
 
   let content
-  if ((page === 'lesson' || revision) && lesson) {
+  if (account.checking) {
+    content = null
+  } else if (account.userId && !ready) {
+    content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
+  } else if ((page === 'lesson' || revision) && lesson) {
     const savedSessions = sessionsForLesson(lesson, currentRecords(progress?.sessions ?? [])).filter(session => session.date <= today)
-    content = <LessonView key={revision?.id ?? id} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
+    const key = draftKey({ lessonId: lessonId(lesson.day), lessonVersion: lesson.version, replaces: revision?.id ?? null })
+    const cloud: DraftConnection | undefined = account.workspace ? {
+      current: account.workspace.drafts[key],
+      reload: async () => (await account.readCurrent()).drafts[key],
+      write: async (draft, expected) => { await account.change(workspace => changeDraft(workspace, key, draft, expected)) },
+      finish: async (session, expected) => { await account.change(workspace => finishDraft(workspace, key, session, expected)) },
+    } : undefined
+    content = <LessonView key={`${account.userId ?? 'browser'}:${key}`} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
       schedule={state.statuses[lesson.day - 1]} savedSessions={savedSessions}
       reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
-      onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
+      cloud={cloud} onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
   else if (page === 'lessons') content = <LessonIndex state={state} />
   else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check')} />
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} />
   else if (page === 'interview') content = <Interview preferences={preferences} />
-  else if (page === 'progress') content = progress ? <ProgressView data={progress} state={state} update={apply} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else content = <Home state={state} ready={ready} />
+  else if (page === 'progress') content = progress ? <ProgressView key={account.userId ?? 'browser'} data={progress} state={state} update={apply}
+    readCurrent={account.userId ? async () => (await account.readCurrent()).progress : readProgress}
+    migrate={account.userId ? async () => {
+      const local = await readProgress()
+      const drafts = migrationDrafts()
+      await account.change(workspace => migrateWorkspace(workspace, local, drafts))
+    } : undefined} /> : <p>Progress is unavailable until browser storage loads.</p>
+  else {
+    const resume = Object.values(account.workspace?.drafts ?? {}).filter(entry => !entry.draft.session.replaces)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    content = <Home state={state} ready={ready} resume={resume} />
+  }
 
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
@@ -457,6 +509,7 @@ function App() {
         aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>
     </header>
     <main id="main" tabIndex={-1}>
+      <AccountPanel account={account} />
       <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
@@ -464,7 +517,7 @@ function App() {
       {error && <p role="alert" className="error">{error}</p>}
       {content}
     </main>
-    <footer>Japanese study portal · Your progress is stored on this device until you export it.</footer>
+    <footer>Japanese study portal · {account.userId ? 'Signed-in progress syncs to your private study account.' : 'Signed-out practice stays in this browser.'}</footer>
   </>
 }
 

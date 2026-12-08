@@ -1,0 +1,113 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import type { Workspace } from '../src/sync.ts'
+
+const accountId = 'fa72608f-7514-44a2-9da4-4811fabce324'
+const accountEmail = 'study@example.test'
+const code = 'mock-email-link-code'
+const user = { id: accountId, email: accountEmail, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
+const tokenSegment = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
+const token = `${tokenSegment({ typ: 'JWT', alg: 'HS256' })}.${tokenSegment({ sub: accountId, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`
+
+function mockAccount() {
+  let row: { revision: number; workspace: Workspace } | null = null
+  let challenge = ''
+  return async (context: BrowserContext) => {
+    await context.route('https://nihongo-auth.test/**', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const method = request.method()
+      const headers = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+        'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*',
+      }
+      const reply = (json: unknown, status = 200) => route.fulfill({ json, status, headers })
+      if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      if (url.pathname === '/auth/v1/otp') {
+        challenge = request.postDataJSON().code_challenge
+        return reply({})
+      }
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
+        const { auth_code, code_verifier } = request.postDataJSON()
+        if (auth_code !== code || !challenge || typeof code_verifier !== 'string' || createHash('sha256').update(code_verifier).digest('base64url') !== challenge) {
+          return reply({ msg: 'Missing or incorrect test PKCE verifier' }, 401)
+        }
+        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user })
+      }
+      if (url.pathname === '/auth/v1/user') return reply(user)
+      if (url.pathname !== '/rest/v1/study_workspaces' || request.headers().authorization !== `Bearer ${token}`) {
+        return reply({ message: 'Private account required' }, 401)
+      }
+      if (method === 'GET') return reply(row ? [row] : [])
+      if (method === 'POST') {
+        if (row) return reply({ code: '23505', message: 'Already exists' }, 409)
+        const { revision, workspace } = request.postDataJSON()
+        row = { revision, workspace }
+        return reply({}, 201)
+      }
+      if (method === 'PATCH') {
+        if (url.searchParams.get('revision') !== `eq.${row?.revision}`) return reply([])
+        row = request.postDataJSON()
+        return reply([{ revision: row!.revision }])
+      }
+      return reply({ message: 'Unexpected test request' }, 500)
+    })
+  }
+}
+
+async function signIn(page: Page) {
+  await page.getByText('Sign in to sync your progress', { exact: true }).click()
+  await page.getByLabel('Email address').fill(accountEmail)
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await expect(page.getByText('Check your email.', { exact: false })).toBeVisible()
+  await page.goto(`./?code=${code}`)
+  await expect(page.getByRole('region', { name: 'Study account' }).getByText('Synced', { exact: true })).toBeVisible()
+  expect(new URL(page.url()).searchParams.has('code')).toBe(false)
+}
+
+test('an unfinished kana check and saved study dates follow a signed-in account to another browser', async ({ page, browser, context, baseURL }) => {
+  const addMock = mockAccount()
+  await addMock(context)
+  await page.goto('./#progress/plan')
+  await signIn(page)
+  await page.goto('./#progress/plan')
+  await page.getByRole('button', { name: 'Use today for Day 1' }).click()
+  await page.getByRole('button', { name: 'Save and sync plan' }).click()
+  await expect(page.locator('.daily-schedule time')).toHaveCount(3)
+  const startDate = await page.locator('.daily-schedule time').first().getAttribute('datetime')
+  await page.goto('./#lesson/day-001/check/kana')
+  await page.getByRole('button', { name: 'Start randomized kana check' }).click()
+  const readings: Record<string, string> = { あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o' }
+  for (let index = 0; index < 3; index++) {
+    const glyph = await page.locator('.quiz-glyph').textContent()
+    await page.getByRole('button', { name: readings[glyph!], exact: true }).click()
+    await page.getByRole('button', { name: 'Next kana' }).click()
+  }
+  await expect(page.getByText('Draft synced. You can continue on another device.')).toBeVisible()
+  await expect(page.getByText('Question 4 / 5')).toBeVisible()
+  const glyph = await page.locator('.quiz-glyph').textContent()
+
+  const second = await browser.newContext({ baseURL })
+  try {
+    await addMock(second)
+    const desktop = await second.newPage()
+    await desktop.goto('./')
+    await signIn(desktop)
+    await desktop.getByRole('link', { name: 'Resume synced draft · Day 1' }).click()
+    await expect(desktop.getByText('Question 4 / 5')).toBeVisible()
+    await expect(desktop.locator('.quiz-glyph')).toHaveText(glyph!)
+    await expect(desktop.locator('.lesson-cover time')).toHaveAttribute('datetime', startDate!)
+    await desktop.getByRole('button', { name: readings[glyph!], exact: true }).click()
+    await desktop.getByRole('link', { name: 'Open session log' }).click()
+    await expect(desktop.getByText('4 check attempts in this draft')).toBeVisible()
+    await desktop.getByLabel('Kana & reading').fill('15')
+    await desktop.getByRole('button', { name: 'Save study session and sync' }).click()
+    await expect(desktop.getByText('15 min · 4 attempts')).toBeVisible()
+    await page.goto('./#progress')
+    await page.reload()
+    await expect(page.getByText('15 min · 4 attempts')).toHaveCount(1)
+  } finally {
+    await second.close()
+  }
+})

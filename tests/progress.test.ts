@@ -7,9 +7,11 @@ import { test } from 'node:test'
 import { kanaItems } from '../content/kana.ts'
 import { grammarId, lessonId, lessons } from '../content/lessons.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
+import { draftKey, type StudyDraft } from '../src/draft.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
+import { changeDraft, emptyWorkspace, finishDraft, migrateWorkspace, readWorkspace } from '../src/sync.ts'
 
 const date = '2026-12-08'
 const makeSession = (offset: number, fields: Partial<Session> = {}): Session => {
@@ -133,6 +135,35 @@ test('adherence starts only from a confirmed date and caps at 84 days', () => {
   assert.equal(state.actualMinutes, 10)
   assert.equal(state.plannedMinutes, 5040)
   assert.equal(state.checkpoint?.week, 12)
+})
+
+test('a synced draft rejects stale edits and a retried finish preserves one session', () => {
+  const session = makeSession(0, { notes: 'A draft', minutes: { ...zeroMinutes, kana: 15 } })
+  const draft: StudyDraft = { session, kana: null, resume: { mode: 'log', check: 'kana' } }
+  const key = draftKey(session)
+  const entry = { stamp: 'first-device', updatedAt: session.createdAt, draft }
+  const first = changeDraft(emptyWorkspace, key, entry, null)
+  assert.equal(readWorkspace(first).drafts[key], entry)
+  assert.equal(changeDraft(first, key, entry, null), first)
+  const edits = { ...entry, stamp: 'second-device', draft: { ...draft, session: { ...session, notes: 'Newer draft' } } }
+  const second = changeDraft(first, key, edits, entry.stamp)
+  assert.throws(() => changeDraft(second, key, { ...entry, stamp: 'stale-device' }, entry.stamp), /changed on another device/)
+  assert.throws(() => finishDraft(second, key, session, entry.stamp), /changed on another device/)
+  const finished = finishDraft(second, key, edits.draft.session, edits.stamp)
+  assert.equal(finished.drafts[key], undefined)
+  assert.equal(finished.progress.sessions.length, 1)
+  assert.equal(finishDraft(finished, key, edits.draft.session, edits.stamp), finished)
+  assert.throws(() => finishDraft(finished, key, session, entry.stamp), /Conflicting session ID/)
+})
+
+test('migration joins matching study dates without overwriting an online plan', () => {
+  const plan = { id: 'online-plan', replaces: null, createdAt: `${date}T00:00:00Z`, startDate: date, interviewDate: null }
+  const workspace = { ...emptyWorkspace, progress: { ...emptyProgress, plans: [plan] } }
+  const local = { ...data(makeSession(0)), plans: [{ ...plan, id: 'browser-plan' }] }
+  const migrated = migrateWorkspace(workspace, local, {})
+  assert.deepEqual(migrated.progress.plans, [plan])
+  assert.equal(migrated.progress.sessions.length, 1)
+  assert.throws(() => migrateWorkspace(workspace, { ...local, plans: [{ ...local.plans[0], startDate: addDays(date, 1) }] }, {}), /Conflicting study plans/)
 })
 
 test('private CLI handoff is durable, repeatable and rejects invalid updates', async () => {

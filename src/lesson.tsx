@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { blocks, dailyMinutes, kanaPassRatio, rubric, skillLabels, sourceLabels, supportedPassScore, type Activity } from '../content/curriculum.ts'
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
-import { Checks, ReviewDeck, type CheckKind } from './checks.tsx'
+import { Checks, ReviewDeck } from './checks.tsx'
+import { draftKey, type CheckKind, type KanaRun } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { introducedBy, kanaFor, lessonResult, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import { errorMessage, recordId } from './storage.ts'
+import { studyConflict } from './sync.ts'
+import { useStudyDraft, type DraftConnection } from './use-draft.ts'
 
 export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study', section?: CheckKind | Activity | 'review') =>
   `#lesson/${lessonId(lesson.day)}/${mode}${section ? `/${section}` : ''}`
@@ -238,9 +241,9 @@ function EvidenceForm({ lesson, record }: { lesson: Lesson; record: (check: Chec
   </fieldset>
 }
 
-function SessionForm({ draft, setDraft, lesson, record, save, busy, revision }: {
+function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, synced }: {
   draft: Session; setDraft: (patch: Partial<Session>) => void; lesson: Lesson; record: (check: Check) => void;
-  save: (event: FormEvent) => void; busy: boolean; revision?: Session
+  save: (event: FormEvent) => void; busy: boolean; revision?: Session; synced: boolean
 }) {
   const itemIds = introducedBy(lesson)
   const oral = oralSkills.map(skill => ({
@@ -317,7 +320,9 @@ function SessionForm({ draft, setDraft, lesson, record, save, busy, revision }: 
       </div>
       <label>Notes, errors and next action (optional)<textarea value={draft.notes} maxLength={2000}
         onChange={event => setDraft({ notes: event.target.value })} /></label>
-      <button className="primary" disabled={busy} type="submit">{busy ? 'Saving…' : revision ? 'Save correction locally' : 'Save study session locally'}</button>
+      <button className="primary" disabled={busy} type="submit">
+        {busy ? 'Saving…' : `Save ${revision ? 'correction' : 'study session'} ${synced ? 'and sync' : 'locally'}`}
+      </button>
     </form>
   </section>
 }
@@ -368,41 +373,17 @@ function DailyResults({ lesson, assessment, hasDraft }: { lesson: Lesson; assess
   </section>
 }
 
-export function LessonView({ lesson, mode, checkKind, preferences, audio, reviewIds, schedule, savedSessions, onSave, revision }: {
+export function LessonView({ lesson, mode, checkKind, preferences, audio, reviewIds, schedule, savedSessions, onSave, revision, cloud }: {
   lesson: Lesson; mode: 'study' | 'check' | 'log'; preferences: Preferences; audio: Audio;
   checkKind: CheckKind; reviewIds: string[]; schedule: LessonSchedule; savedSessions: Session[];
-  onSave: (session: Session) => Promise<void>; revision?: Session
+  onSave: (session: Session) => Promise<void>; revision?: Session; cloud?: DraftConnection
 }) {
-  const key = `nihongo-draft:${lessonId(lesson.day)}:${lesson.version}:${revision?.id ?? 'new'}`
-  const [initial] = useState(() => {
-    try {
-      const saved = localStorage.getItem(key)
-      return { saved, draft: saved ? JSON.parse(saved) as Session : newDraft(lesson, revision), status: saved ? 'Draft restored on this browser.' : '' }
-    } catch {
-      return { saved: null, draft: newDraft(lesson, revision), status: 'The local draft could not be read.' }
-    }
-  })
-  const [draft, setDraft] = useState(initial.draft)
-  const [draftStatus, setDraftStatus] = useState(initial.status)
+  const key = draftKey({ lessonId: lessonId(lesson.day), lessonVersion: lesson.version, replaces: revision?.id ?? null })
+  const resume = { mode, check: checkKind }
+  const workspace = useStudyDraft(key, () => ({ session: newDraft(lesson, revision), kana: null, resume }), cloud)
+  const draft = workspace.draft.session
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const expected = useRef(initial.saved)
-
-  useEffect(() => {
-    if (draft === initial.draft) return
-    try {
-      if (localStorage.getItem(key) !== expected.current) {
-        setDraftStatus('Another tab changed this draft. Your edits are still here; close the other tab before continuing.')
-        return
-      }
-      const next = JSON.stringify(draft)
-      localStorage.setItem(key, next)
-      expected.current = next
-      setDraftStatus('Draft autosaved in this browser. Save the session to include it in an export.')
-    } catch {
-      setDraftStatus('Draft storage is unavailable. Keep this tab open until you save the session.')
-    }
-  }, [draft, initial.draft, key])
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -413,15 +394,7 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
     }
     setBusy(true)
     try {
-      let changedInAnotherTab = false
-      try { changedInAnotherTab = localStorage.getItem(key) !== expected.current } catch { /* IndexedDB may still be available. */ }
-      if (changedInAnotherTab) throw new Error('Another tab edited this draft. Copy any unsaved notes, then reload to restore the current draft.')
-      await onSave(draft)
-      try {
-        if (localStorage.getItem(key) === expected.current) localStorage.removeItem(key)
-      } catch {
-        // The validated session is already saved.
-      }
+      await workspace.finish(onSave)
       window.location.hash = 'progress'
     } catch (error) {
       setMessage(errorMessage(error))
@@ -430,9 +403,15 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
     }
   }
 
-  const record = (check: Check) => setDraft(current => ({ ...current, checks: [...current.checks, check] }))
+  const record = (check: Check) => workspace.edit(current => ({
+    ...current, resume, session: { ...current.session, checks: [...current.session.checks, check] },
+  }))
+  const changeKana = (kana: KanaRun | null, check?: Check) => workspace.edit(current => ({
+    ...current, kana, resume,
+    session: check ? { ...current.session, checks: [...current.session.checks, check] } : current.session,
+  }))
   const results = mode !== 'study' && !revision
-    ? <DailyResults lesson={lesson} hasDraft={draft !== initial.draft || initial.saved !== null}
+    ? <DailyResults lesson={lesson} hasDraft={workspace.hasDraft}
       assessment={lessonResult(lesson, [...savedSessions.filter(session => session.id !== draft.id), draft])} />
     : null
   return <>
@@ -453,19 +432,28 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
         <span><strong>{label}</strong><span className="mode-description" aria-hidden="true">{description}</span></span>
       </a>)}
     </nav>}
-    {draftStatus && <p role="status" className="draft-status">{draftStatus}</p>}
+    {workspace.status && <p role="status" className="draft-status">{workspace.status}</p>}
+    {workspace.needsSync && <div className="actions">
+      {workspace.status === studyConflict ? <button type="button" onClick={() => {
+        if (window.confirm('Discard this tab’s unsynced draft and load the latest synced draft?')) {
+          void workspace.reload().catch(error => setMessage(errorMessage(error)))
+        }
+      }}>Reload synced draft</button> : <button type="button" onClick={() => void workspace.flush().catch(() => {})}>Retry draft sync</button>}
+    </div>}
     {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} />}
     {mode === 'check' && <>
       <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} kind={checkKind}
-        linkTo={kind => lessonPath(lesson, 'check', kind)} />
+        run={workspace.draft.kana} changeKana={changeKana} recorded={draft.checks} linkTo={kind => lessonPath(lesson, 'check', kind)} />
       {results}
       <div className="actions">
         <a className="button" href={lessonPath(lesson, 'study', practiceSection[checkKind])} onClick={audio.stop}>Back to this activity</a>
         <a className="button primary" href={lessonPath(lesson, 'log')} onClick={audio.stop}>Open session log</a>
       </div>
     </>}
-    {mode === 'log' && <SessionForm draft={draft} setDraft={patch => setDraft(current => ({ ...current, ...patch }))}
-      lesson={lesson} record={record} save={save} busy={busy} revision={revision} />}
+    {mode === 'log' && <SessionForm draft={draft} setDraft={patch => workspace.edit(current => ({
+      ...current, resume, session: { ...current.session, ...patch },
+    }))}
+      lesson={lesson} record={record} save={save} busy={busy} revision={revision} synced={!!cloud} />}
     {mode === 'log' && results}
     {message && <p role="alert" className="error">{message}</p>}
   </>

@@ -9,11 +9,13 @@
     "check": "tsc --noEmit",
     "test": "npm run check && node --test tests/*.test.ts",
     "test:browser": "npm run build && playwright test",
+    "test:sync": "playwright test --config playwright.sync.config.ts",
     "build": "node scripts/build.mjs",
     "preview": "vite preview",
     "progress": "node scripts/progress.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "ajv": "8.20.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

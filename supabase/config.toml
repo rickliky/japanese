@@ -1,0 +1,9 @@
+project_id = "nihongo-study"
+
+[auth]
+site_url = "https://rickliky.github.io/japanese/"
+enable_signup = false
+
+[auth.email]
+enabled = true
+enable_confirmations = true

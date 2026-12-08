@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { kanaItems, type kanaRows } from '../content/kana.ts'
 import { grammarId, type Lesson } from '../content/lessons.ts'
+import { checkKinds, kanaSets, type CheckKind, type KanaRun, type KanaSet } from './draft.ts'
 import { kanaFor, quizId, reviewItems, shuffled } from './learning.ts'
 import { AudioButtons, Japanese, type Audio, type Preferences } from './japanese.tsx'
 import type { Assistance, Check } from './progress.ts'
@@ -8,63 +9,64 @@ import type { Assistance, Check } from './progress.ts'
 type Kana = typeof kanaRows[number]['hiragana'][number]
 type RecordCheck = (check: Check) => void
 
-function KanaQuiz({ items, record }: { items: Kana[]; record: RecordCheck }) {
-  const [deck, setDeck] = useState(() => shuffled(items))
-  const [answers, setAnswers] = useState<string[]>([])
-  const [advanced, setAdvanced] = useState(0)
-  const item = deck[advanced]
-  const [choices, setChoices] = useState(() => options(deck[0]))
-  const answer = answers[advanced]
+type ChangeKana = (run: KanaRun | null, check?: Check) => void
 
-  function options(question: Kana) {
+function randomRun(set: KanaSet, items: Kana[]): KanaRun {
+  const deck = shuffled(items).map(question => {
     const alternatives = kanaItems.filter(candidate => candidate.script === question.script && candidate.id !== question.id)
-    return shuffled([question, ...shuffled(alternatives).slice(0, 4)])
-  }
+    return { id: question.id, choices: shuffled([question, ...shuffled(alternatives).slice(0, 4)]).map(choice => choice.reading) }
+  })
+  return { set, deck, cursor: 0, responses: [] }
+}
 
-  function respond(reading: string) {
-    setAnswers(current => [...current, reading])
-    record({ itemId: item.id, skill: 'kana', mode: 'recognition', assistance: 'none', correct: reading === item.reading, response: reading, source: 'browser-quiz' })
-  }
+const kanaById = new Map(kanaItems.map(item => [item.id, item]))
+
+function KanaQuiz({ run, items, change }: { run: KanaRun; items: Kana[]; change: ChangeKana }) {
+  const { deck, cursor, responses } = run
+  const question = deck[cursor]
+  const item = question && kanaById.get(question.id)
+  const answer = responses[cursor]
 
   if (!item) {
-    const missed = deck.filter((question, index) => answers[index] !== question.reading)
+    const missed = deck.flatMap(({ id }, index) => {
+      const entry = kanaById.get(id)
+      return entry && responses[index] !== entry.reading ? [entry] : []
+    })
     return <>
       <h3>{deck.length - missed.length}/{deck.length} correct</h3>
       <p>{missed.length ? <>Review: {missed.map(question => `${question.glyph} (${question.reading})`).join(' · ')}</> : 'All items recognized in this check.'}</p>
       <p className="muted">Save the study session to keep these attempts in progress.</p>
-      <button type="button" onClick={() => {
-        const next = shuffled(items)
-        setDeck(next)
-        setAnswers([])
-        setAdvanced(0)
-        setChoices(options(next[0]))
-      }}>Retake kana check</button>
+      <button type="button" onClick={() => change(randomRun(run.set, items))}>Retake kana check</button>
     </>
   }
 
   return <>
-    <p className="eyebrow">Question {advanced + 1} / {deck.length}</p>
+    <p className="eyebrow">Question {cursor + 1} / {deck.length}</p>
     <p className="glyph quiz-glyph" lang="ja">{item.glyph}</p>
     <p>Which sound does this character represent?</p>
     <div className="actions">
-      {choices.map(choice => <button type="button" key={choice.id} disabled={answer !== undefined} onClick={() => respond(choice.reading)}>{choice.reading}</button>)}
+      {question.choices.map(choice => <button type="button" key={choice} disabled={answer !== undefined} onClick={() => {
+        change({ ...run, responses: [...responses, choice] }, {
+          itemId: item.id, skill: 'kana', mode: 'recognition', assistance: 'none',
+          correct: choice === item.reading, response: choice, source: 'browser-quiz',
+        })
+      }}>{choice}</button>)}
     </div>
     {answer !== undefined && <>
       <p role="status">{answer === item.reading ? 'Correct.' : `The answer is ${item.reading}. You chose ${answer}.`}</p>
-      <button type="button" onClick={() => {
-        setAdvanced(advanced + 1)
-        if (deck[advanced + 1]) setChoices(options(deck[advanced + 1]))
-      }}>{advanced + 1 === deck.length ? 'See results' : 'Next kana'}</button>
+      <button type="button" onClick={() => change({ ...run, cursor: cursor + 1 })}>
+        {cursor + 1 === deck.length ? 'See results' : 'Next kana'}
+      </button>
     </>}
   </>
 }
 
-function Comprehension({ lesson, skill, preferences, audio, record }: {
-  lesson: Lesson; skill: 'reading' | 'listening'; preferences: Preferences; audio: Audio; record: RecordCheck
+function Comprehension({ lesson, skill, preferences, audio, record, previous }: {
+  lesson: Lesson; skill: 'reading' | 'listening'; preferences: Preferences; audio: Audio; record: RecordCheck; previous?: Check
 }) {
   const question = lesson[skill]
   const [choices] = useState(() => shuffled(question.choices))
-  const [answer, setAnswer] = useState<string | null>(null)
+  const [answer, setAnswer] = useState<string | null>(previous?.response ?? null)
   const [plays, setPlays] = useState(0)
   const listening = skill === 'listening'
 
@@ -86,6 +88,7 @@ function Comprehension({ lesson, skill, preferences, audio, record }: {
     {answer !== null && <div role="status">
       <p>{answer === question.choices[0] ? 'Correct.' : `Answer: ${question.choices[0]}`}</p>
       {listening && <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>}
+      <button type="button" onClick={() => { setAnswer(null); setPlays(0) }}>Try again</button>
     </div>}
   </>
 }
@@ -146,18 +149,18 @@ export function ReviewDeck({ ids, record, preferences }: { ids: string[]; record
   </>
 }
 
-export const checkKinds = ['kana', 'reading', 'listening', 'vocabulary', 'grammar'] as const
-export type CheckKind = typeof checkKinds[number]
-const sets = ['Taught in this lesson', 'Full hiragana (46)', 'Full katakana (46)'] as const
-
-export function Checks({ lesson, preferences, audio, record, kind, linkTo }: {
+export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, changeKana, recorded }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; record: RecordCheck; kind: CheckKind; linkTo: (kind: CheckKind) => string
+  run: KanaRun | null; changeKana: ChangeKana; recorded: Check[]
 }) {
-  const [set, chooseSet] = useState<typeof sets[number]>(sets[0])
-  const items = set === sets[0] ? kanaFor(lesson) : kanaItems.filter(item => item.script === (set === sets[1] ? 'hiragana' : 'katakana'))
-  const [started, setStarted] = useState(false)
+  const [selected, chooseSet] = useState<KanaSet>(kanaSets[0])
+  const set = run?.set ?? selected
+  const items = set === kanaSets[0] ? kanaFor(lesson) : kanaItems.filter(item => item.script === (set === kanaSets[1] ? 'hiragana' : 'katakana'))
   const vocabulary = lesson.vocabulary.map(([id]) => id)
-  const [vocabularyIndex, setVocabularyIndex] = useState(0)
+  const [vocabularyIndex, setVocabularyIndex] = useState(() => {
+    const next = vocabulary.findIndex(id => !recorded.some(check => check.itemId === id && check.skill === 'vocabulary'))
+    return next < 0 ? vocabulary.length : next
+  })
 
   return <section className="panel">
     <h2>Daily check</h2>
@@ -168,17 +171,18 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo }: {
     <h3 className="capitalize-first">{kind} check</h3>
     {kind === 'kana' && <>
       <label>Kana set
-        <select value={set} onChange={event => { chooseSet(event.target.value as typeof set); setStarted(false) }}>
-          {sets.map(name => <option key={name}>{name}</option>)}
+        <select value={set} onChange={event => { chooseSet(event.target.value as KanaSet); changeKana(null) }}>
+          {kanaSets.map(name => <option key={name}>{name}</option>)}
         </select>
       </label>
-      {started ? <KanaQuiz key={set} items={items} record={record} /> : <button type="button" onClick={() => setStarted(true)}>Start randomized kana check</button>}
+      {run ? <KanaQuiz run={run} items={items} change={changeKana} /> : <button type="button" onClick={() => changeKana(randomRun(set, items))}>Start randomized kana check</button>}
     </>}
     {(kind === 'reading' || kind === 'listening') &&
-      <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record} />}
+      <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record}
+        previous={recorded.findLast(check => check.itemId === quizId(lesson, kind) && check.source === 'browser-quiz')} />}
     {kind === 'vocabulary' && (vocabulary[vocabularyIndex]
       ? <RetrievalCard key={vocabulary[vocabularyIndex]} id={vocabulary[vocabularyIndex]} preferences={preferences} record={record} onDone={() => setVocabularyIndex(vocabularyIndex + 1)} />
-      : <p>Vocabulary check finished. Save the session to keep your attempts.</p>)}
+      : <><p>Vocabulary check finished. Save the session to keep your attempts.</p><button type="button" onClick={() => setVocabularyIndex(0)}>Retake vocabulary check</button></>)}
     {kind === 'grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} record={record} transfer />}
   </section>
 }

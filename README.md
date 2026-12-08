@@ -22,7 +22,9 @@ In **Daily check**, the daily assessment shows four targets: 80% of the taught k
 
 ## Private progress transfer
 
-- **Draft:** Auto-saved in this browser for the chosen lesson. A draft is separate from saved progress and is excluded from exports. If tabs conflict, keep the currently stored draft and copy out any notes you still need before reloading.
+- **Signed in with sync enabled:** Use the same email on each device. Saved plans and sessions sync after acknowledgement. **Resume synced draft** on Home reopens the last draft, including the position in a randomized kana check. Wait for **Draft synced** before switching devices. If a connection fails, keep the tab open and retry; the page will identify a concurrent edit instead of replacing it. A sign-in on a shared computer can be ended with **Sign out**.
+- **One-time migration:** After signing in, use **Progress → Bring over this browser’s progress** on any device that already has records. Identical plans and session IDs do not duplicate results. If the two devices have different unfinished drafts for the same lesson, finish the synced draft before bringing over the other one. Exports are still useful for backups or for sharing finished records with a teacher; signing in does not share records with a teacher automatically.
+- **Signed-out draft:** Auto-saved in this browser for the chosen lesson. A draft is separate from saved progress and is excluded from exports. If tabs conflict, keep the currently stored draft and copy out any notes you still need before reloading.
 - **Saved:** The browser stores validated sessions locally. Use **Correct this session** to supersede a saved record without erasing the old one. Historical versions still import even when the portal no longer has that lesson version.
 - **Exported:** This produces a JSON download. There is no automatic sync. To move between browsers or devices, import the JSON on the other device. Start on the second device by importing the existing plan, rather than creating an independent one. A duplicate import changes no totals. Divergent revisions and conflicting IDs are rejected without a partial merge.
 - **Canonical:** Keep records in an approved private store, never in the public repository or Pages artifact. On this machine the default store is the ignored `private/` directory. To share canonical state with a teacher or another device, use an independently verified private repository and authorized commit/pull, or transfer the validated export directly.
@@ -51,6 +53,7 @@ npm test
 npm run build
 npx playwright install chromium webkit
 npm run test:browser
+npm run test:sync
 ```
 
 The browser tests use the production artifact under `/japanese/` and a simulated Japanese voice for the playback-dependent check. Actual pronunciation and system voices on a physical phone need a device check.
@@ -58,3 +61,11 @@ The browser tests use the production artifact under `/japanese/` and a simulated
 The production build copies allowlisted site files into an isolated staging directory, checks the module graph, and emits only `dist/index.html` and hashed JavaScript/CSS. It checks relative asset paths, rejects source maps and common credential markers, and never copies the workspace handover, private store, browser exports, or notes. Git ignores the original handover and local records. Review staged changes before making any public commit; the Pages artifact boundary does not protect files you commit to a public source repository.
 
 Once publishing the generic site is approved, push the reviewed public files, set **Settings → Pages → Source → GitHub Actions**, and manually run **Deploy public lessons to Pages** from `main`. Check the reported URL and reload a lesson deep link. GitHub Pages does not make this portal private, and this workflow does not change source visibility. For a fully private portal, keep it local until authenticated hosting is approved and verified.
+
+## Enable account sync
+
+Use a dedicated Supabase project for study records. Apply `supabase/migrations/20261208120000_study_workspace.sql`; review then apply `supabase/config.toml` to disable self-registration and set the sign-in link destination. Create the approved learner’s confirmed Auth user in the project. Sign-in links use PKCE and should be opened in the browser that requested them. When using Supabase’s built-in mail sender, the recipient must be an eligible project organization member; configure SMTP for any other recipient or if the built-in rate limit is unsuitable. Verify access on the project with `supabase/tests/study_workspaces.sql` and test delivery to the approved account.
+
+Set the repo Actions variables `NIHONGO_PUBLIC_SUPABASE_URL` and `NIHONGO_PUBLIC_SUPABASE_KEY` to the HTTPS project URL and its **publishable** key. The deploy workflow builds them into the public client. Administration credentials and real progress never go in the repository. The database grants workspace access only to the authenticated owner; the public site alone does not provide access. Browser authentication is stored separately from study exports. A version check protects each write against concurrent changes. Without these variables, signed-out browser storage remains available and account sync is disabled.
+
+`npm run test:sync` exercises signing in, resuming a quiz in a second browser, and saving back to both browsers against a simulated service. It does not verify the hosted project or email delivery.
