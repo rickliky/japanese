@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { profileFieldLimit } from './profile.ts'
 import { errorMessage } from './storage.ts'
 import { emptyWorkspace, fetchWorkspace, saveWorkspace, supabase, type ChangeWorkspace, type Workspace } from './sync.ts'
 
 export function useAccountSync() {
-  const [identity, setIdentity] = useState<{ id: string; email: string | null } | null>(null)
+  const [identity, setIdentity] = useState<{ id: string; email: string | null; festivalName: string | null } | null>(null)
   const userId = identity?.id ?? null
   const [checking, setChecking] = useState(!!supabase)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
@@ -33,12 +34,18 @@ export function useAccountSync() {
     if (!supabase) return
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setChecking(false)
-      const id = session?.user.id ?? null
-      const email = session?.user.email ?? null
+      const user = session?.user
+      const id = user?.id ?? null
+      const email = user?.email ?? null
+      // Access is set by an Auth administrator, never by editable user metadata.
+      const name = user?.app_metadata?.festival_name
+      const festivalName = user?.app_metadata?.study_access === 'festival'
+        ? (typeof name === 'string' && !/[\r\n]/.test(name) ? name.trim().slice(0, profileFieldLimit) : '') || 'Festival player'
+        : null
       setIdentity(current => {
         if (!id) return null
-        if (current?.id === id && current.email === email) return current
-        return { id, email }
+        if (current?.id === id && current.email === email && current.festivalName === festivalName) return current
+        return { id, email, festivalName }
       })
       if (active.current === id) return
       active.current = id
@@ -91,12 +98,12 @@ export function useAccountSync() {
     return row.workspace
   }
 
-  return { userId, email: identity?.email ?? null, checking, workspace, status, pending, change, refresh, readCurrent }
+  return { userId, email: identity?.email ?? null, festivalName: identity?.festivalName ?? null, checking, workspace, status, pending, change, refresh, readCurrent }
 }
 
 type Account = ReturnType<typeof useAccountSync>
 
-export function AccountPanel({ account }: { account: Account }) {
+export function AccountPanel({ account, festivalSignIn = false }: { account: Account; festivalSignIn?: boolean }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -141,16 +148,18 @@ export function AccountPanel({ account }: { account: Account }) {
       {message && <p role="alert" className="error">{message}</p>}
     </div>
     <div className="actions">
-      <a className="button" href="#profile">Study profile</a>
+      {account.festivalName === null && <a className="button" href="#profile">Study profile</a>}
       {account.status && <button type="button" onClick={() => void account.refresh()}>Check connection</button>}
       <button type="button" disabled={account.pending > 0} onClick={signOut}>Sign out</button>
     </div>
   </section>
 
-  return <details className="account-bar" open={fromLink || undefined}>
+  return <details className="account-bar" open={fromLink || festivalSignIn || undefined}>
     <summary>Sign in to sync your progress</summary>
     <form className="stack" onSubmit={signIn}>
-      <p>Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.</p>
+      <p>{festivalSignIn
+        ? 'Enter your email to get a sign-in link. Use the same email on each device to continue your own Festival trail.'
+        : 'Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.'}</p>
       {sent ? <p role="status">Check your email. Open the sign-in link in the same browser that requested it.</p> : <label>Email address
         <input type="email" autoComplete="email" value={email} required onChange={event => setEmail(event.target.value)} />
       </label>}

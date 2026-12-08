@@ -425,6 +425,7 @@ function App() {
   const [hash, setHash] = useState(window.location.hash.slice(1) || 'home')
   const [browserProgress, setBrowserProgress] = useState<Progress | null>(null)
   const account = useAccountSync()
+  const festivalOnly = account.festivalName !== null
   const openingPortal = useRef(!window.location.hash)
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
@@ -477,10 +478,14 @@ function App() {
 
   const resumeHref = resume?.href
   useEffect(() => {
-    if (!openingPortal.current || !account.workspace) return
+    if (festivalOnly || !openingPortal.current || !account.workspace) return
     openingPortal.current = false
     if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
-  }, [account.workspace, resumeHref])
+  }, [account.workspace, resumeHref, festivalOnly])
+
+  useEffect(() => {
+    if (festivalOnly && hash !== 'festival') window.location.replace('#festival')
+  }, [festivalOnly, hash])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -510,6 +515,18 @@ function App() {
     content = null
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
+  } else if (festivalOnly || page === 'festival') {
+    content = account.userId && account.workspace
+      ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
+          solo={account.festivalName ? { id: account.userId, name: account.festivalName } : undefined}
+          suggestions={[...new Set((account.workspace.profile?.people ?? []).filter(person => person.relationship === 'daughter')
+            .map(person => person.name || person.japaneseName))]}
+          save={update => account.change(workspace => {
+            const existing = workspace.festival ?? emptyFestival
+            const festival = update(existing)
+            return festival === existing ? workspace : { ...workspace, festival }
+          })} />
+      : <section className="panel"><h1>Family Festival</h1><p>Sign in above to play. Each player’s progress is saved privately in the signed-in account.</p></section>
   } else if (page === 'lesson' && lesson && lesson.day > state.unlockedThrough) {
     content = ready ? <section className="panel assessment-results">
       <p className="eyebrow">Prerequisite assessment</p>
@@ -535,16 +552,6 @@ function App() {
   else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check', 'kana')} />
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} unlockedThrough={state.unlockedThrough} />
   else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} profile={account.workspace?.profile} />
-  else if (page === 'festival') content = account.userId && account.workspace
-    ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
-        suggestions={[...new Set((account.workspace.profile?.people ?? []).filter(person => person.relationship === 'daughter')
-          .map(person => person.name || person.japaneseName))]}
-        save={update => account.change(workspace => {
-          const existing = workspace.festival ?? emptyFestival
-          const festival = update(existing)
-          return festival === existing ? workspace : { ...workspace, festival }
-        })} />
-    : <section className="panel"><h1>Family Festival</h1><p>Sign in above to play. Each player’s progress is saved privately in the signed-in account.</p></section>
   else if (page === 'profile') content = account.userId ? <ProfileForm key={account.userId} profile={account.workspace?.profile} save={async (profile, expected) => {
     await account.change(workspace => {
       const current = JSON.stringify(workspace.profile ?? emptyProfile)
@@ -567,18 +574,18 @@ function App() {
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
     <header>
       <div className="site-header">
-        <a className="brand" href="#home" onClick={audio.stop}><span lang="ja">日</span> Nihongo Study</a>
+        <a className="brand" href={festivalOnly ? '#festival' : '#home'} onClick={audio.stop}><span lang="ja">日</span> {festivalOnly ? 'Family Festival' : 'Nihongo Study'}</a>
         <span className="muted">{today} JST</span>
       </div>
-      <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
-        aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>
+      {!festivalOnly && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+        aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
     </header>
     <main id="main" tabIndex={-1}>
-      <AccountPanel account={account} />
-      <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
+      <AccountPanel account={account} festivalSignIn={page === 'festival'} />
+      {!festivalOnly && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
-      }} />
+      }} />}
       {error && <p role="alert" className="error">{error}</p>}
       {content}
     </main>

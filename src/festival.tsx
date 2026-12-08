@@ -13,29 +13,40 @@ const skillName: Record<FestivalSkill, string> = {
   kana: 'Kana sounds', reading: 'Reading for meaning', listening: 'Listening', speaking: 'Speaking',
 }
 
-export function FamilyFestival({ progress, save, today, audio, suggestions }: {
+export function FamilyFestival({ progress, save, today, audio, suggestions, solo }: {
   progress: FestivalProgress; save: SaveFestival; today: string; audio: Audio; suggestions: string[]
+  solo?: { id: string; name: string }
 }) {
   const [playerId, selectPlayer] = useState<string>()
   const [nickname, setNickname] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const player = progress.players.find(entry => entry.id === playerId)
+  const player = progress.players.find(entry => entry.id === (solo?.id ?? playerId))
 
-  async function addPlayer(event: FormEvent) {
-    event.preventDefault()
-    const id = crypto.randomUUID()
+  async function addPlayer() {
+    const id = solo?.id ?? crypto.randomUUID()
+    if (solo) selectPlayer(id)
     setSaving(true)
     setError('')
     try {
-      await save(current => addFestivalPlayer(current, id, nickname))
+      const date = jstDate()
+      await save(current => {
+        const next = addFestivalPlayer(current, id, solo?.name ?? nickname)
+        return solo ? startFestivalRound(next, id, 0, date) : next
+      })
       setNickname('')
       selectPlayer(id)
     } catch (cause) {
+      if (solo) selectPlayer(undefined)
       setError(errorMessage(cause))
     } finally {
       setSaving(false)
     }
+  }
+
+  function submitPlayer(event: FormEvent) {
+    event.preventDefault()
+    void addPlayer()
   }
 
   return <>
@@ -47,10 +58,15 @@ export function FamilyFestival({ progress, save, today, audio, suggestions }: {
       </div>
       <span className="cover-kana" aria-hidden="true">🏮</span>
     </section>
-    {player ? <PlayerTrail key={player.id} player={player} today={today} audio={audio} save={save} back={() => {
+    {player ? <PlayerTrail key={player.id} player={player} today={today} audio={audio} save={save} startPlaying={!!solo && playerId === player.id} back={solo ? undefined : () => {
       audio.stop()
       selectPlayer(undefined)
-    }} /> : <section className="panel">
+    }} /> : solo ? <section className="panel">
+      <h2>Welcome, <bdi>{solo.name}</bdi></h2>
+      <p>Your answers are saved to this account. Hints, replays and skips are welcome.</p>
+      <button className="primary" type="button" disabled={saving} onClick={() => void addPlayer()}>{saving ? 'Opening…' : 'Start Day 1'}</button>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section> : <section className="panel">
       <h2>Who’s playing?</h2>
       <p>Take turns and make sure each person chooses her own answers. Hints and replay are welcome. Anyone can skip a clue and still get a stamp.</p>
       {progress.players.length > 0 && <div className="tiles">
@@ -62,7 +78,7 @@ export function FamilyFestival({ progress, save, today, audio, suggestions }: {
       </div>}
       {progress.players.length === 2 && progress.players.every(entry => entry.rounds.filter(roundFinished).length === festivalMissions.length) &&
         <p><strong>🏮 You lit the team lantern!</strong> Both players completed the festival.</p>}
-      {progress.players.length < 2 && <form className="stack" onSubmit={addPlayer}>
+      {progress.players.length < 2 && <form className="stack" onSubmit={submitPlayer}>
         <label>Player nickname<input value={nickname} onChange={event => setNickname(event.target.value)} required maxLength={profileFieldLimit} autoComplete="off" /></label>
         <div className="actions">
           {suggestions.filter(name => !progress.players.some(entry => entry.name.toLowerCase() === name.toLowerCase())).map(name =>
@@ -75,10 +91,10 @@ export function FamilyFestival({ progress, save, today, audio, suggestions }: {
   </>
 }
 
-function PlayerTrail({ player, today, save, audio, back }: {
-  player: FestivalPlayer; today: string; save: SaveFestival; audio: Audio; back: () => void
+function PlayerTrail({ player, today, save, audio, back, startPlaying }: {
+  player: FestivalPlayer; today: string; save: SaveFestival; audio: Audio; back?: () => void; startPlaying: boolean
 }) {
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState(startPlaying)
   const [feedbackId, showFeedback] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -123,7 +139,7 @@ function PlayerTrail({ player, today, save, audio, back }: {
   return <section className="panel festival-trail">
     <div className="actions festival-trail-heading">
       <h2><bdi>{player.name}</bdi>’s festival trail</h2>
-      <button type="button" onClick={back} disabled={saving}>Switch player</button>
+      {back && <button type="button" onClick={back} disabled={saving}>Switch player</button>}
     </div>
     <ol className="festival-stamps">
       {festivalMissions.map((mission, index) => {

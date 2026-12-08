@@ -7,9 +7,8 @@ const accountEmail = 'study@example.test'
 const code = 'mock-email-link-code'
 const user = { id: accountId, email: accountEmail, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const tokenSegment = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
-const token = `${tokenSegment({ typ: 'JWT', alg: 'HS256' })}.${tokenSegment({ sub: accountId, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`
-
-function mockAccount() {
+function mockAccount(identity = user) {
+  const token = `${tokenSegment({ typ: 'JWT', alg: 'HS256' })}.${tokenSegment({ sub: identity.id, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`
   let row: { revision: number; workspace: Workspace } | null = null
   let challenge = ''
   return async (context: BrowserContext) => {
@@ -33,9 +32,9 @@ function mockAccount() {
         if (auth_code !== code || !challenge || typeof code_verifier !== 'string' || createHash('sha256').update(code_verifier).digest('base64url') !== challenge) {
           return reply({ msg: 'Missing or incorrect test PKCE verifier' }, 401)
         }
-        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user })
+        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
       }
-      if (url.pathname === '/auth/v1/user') return reply(user)
+      if (url.pathname === '/auth/v1/user') return reply(identity)
       if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
       if (url.pathname !== '/rest/v1/study_workspaces' || request.headers().authorization !== `Bearer ${token}`) {
         return reply({ message: 'Private account required' }, 401)
@@ -57,15 +56,17 @@ function mockAccount() {
   }
 }
 
-async function signIn(page: Page) {
-  await expect(page.getByText(`Signed in as ${accountEmail}`, { exact: true })).toHaveCount(0)
-  await page.getByText('Sign in to sync your progress', { exact: true }).click()
-  await page.getByLabel('Email address').fill(accountEmail)
+async function signIn(page: Page, email = accountEmail) {
+  await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toHaveCount(0)
+  const signInBox = page.getByText('Sign in to sync your progress', { exact: true })
+  await expect(signInBox).toBeVisible()
+  if (!await page.getByLabel('Email address').isVisible()) await signInBox.click()
+  await page.getByLabel('Email address').fill(email)
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
   await expect(page.getByText('Check your email.', { exact: false })).toBeVisible()
   await page.goto(`./?code=${code}`)
   const account = page.getByRole('region', { name: 'Study account' })
-  await expect(account.getByText(`Signed in as ${accountEmail}`, { exact: true })).toBeVisible()
+  await expect(account.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
   await expect(account.getByText('Synced', { exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.has('code')).toBe(false)
 }
@@ -188,6 +189,7 @@ test('festival keeps two private trails and saves one clue at a time', async ({ 
   await mockAccount()(context)
   await page.goto('./#festival')
   await expect(page.getByRole('heading', { name: 'Family Festival' })).toBeVisible()
+  await expect(page.getByLabel('Email address')).toBeVisible()
   await expect(page.getByLabel('Player nickname')).toHaveCount(0)
   await signIn(page)
   await page.getByRole('link', { name: 'Open Family Festival' }).click()
@@ -236,4 +238,43 @@ test('festival keeps two private trails and saves one clue at a time', async ({ 
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByText('Player One', { exact: false })).toHaveCount(0)
   await expect(page.getByText('Player Two', { exact: false })).toHaveCount(0)
+})
+
+test('festival-only accounts open a single private trail and can resume on another device', async ({ page, context, browser, baseURL }) => {
+  const email = 'festival-player@example.test'
+  const account = mockAccount({
+    ...user, id: '12079d2e-e887-4f1a-b78b-87f12aadc63c', email,
+    app_metadata: { study_access: 'festival', festival_name: 'Festival Tester' },
+    user_metadata: { study_access: 'full' },
+  })
+  await account(context)
+  await page.goto('./')
+  await signIn(page, email)
+  await expect(page).toHaveURL(/#festival$/)
+  await expect(page.getByRole('heading', { name: 'Welcome, Festival Tester' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Study profile' })).toHaveCount(0)
+  await expect(page.getByLabel('Player nickname')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Start Day 1' }).click()
+  const clue = page.locator('.festival-puzzle')
+  await expect(clue).toContainText('Clue 1 of 7')
+  await clue.getByRole('button', { name: 'a', exact: true }).click()
+  await expect(clue.getByText('You found the clue!', { exact: false })).toBeVisible()
+  await page.goto('./#lesson/day-001/study')
+  await expect(page).toHaveURL(/#festival$/)
+  await expect(page.getByRole('heading', { name: 'Introducing yourself' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Switch player' })).toHaveCount(0)
+
+  const other = await browser.newContext({ baseURL })
+  try {
+    await account(other)
+    const phone = await other.newPage()
+    await phone.goto('./')
+    await signIn(phone, email)
+    await expect(phone).toHaveURL(/#festival$/)
+    await phone.getByRole('button', { name: 'Continue mission' }).click()
+    await expect(phone.locator('.festival-puzzle')).toContainText('Clue 2 of 7')
+  } finally {
+    await other.close()
+  }
 })
