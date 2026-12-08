@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { checkpoints, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
+import { checkKinds } from './checks.tsx'
 import { defaultPreferences, Japanese, type Preferences, useJapaneseAudio } from './japanese.tsx'
 import { deriveState } from './learning.ts'
-import { FriendSheet, InterviewPrompt, lessonPath, LessonView } from './lesson.tsx'
+import { FriendSheet, goToActivity, InterviewPrompt, lessonPath, LessonView } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import './style.css'
@@ -53,7 +54,7 @@ function Home({ state, ready }: { state: State; ready: boolean }) {
       <div>
         <p className="eyebrow">12 weeks · 60 minutes a day</p>
         <h1>Japanese, one day at a time.</h1>
-        <p>Read, listen and speak from your first session. Build toward everyday conversation and a short interview in Japanese.</p>
+        <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
         {next ? <a className="button primary" href={lessonPath(next)}>{state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
           : <a className="button primary" href="#lessons">Open the roadmap</a>}
       </div>
@@ -87,7 +88,7 @@ function LessonIndex({ state }: { state: State }) {
       {lessons.map(lesson => <article className="panel" key={lesson.day}>
         <p className="eyebrow">Day {lesson.day} · 60 min</p>
         <h2><a href={lessonPath(lesson)}>{lesson.title}</a></h2>
-        <p>{state.statuses[lesson.day - 1].complete ? 'Core checks met' : lesson.objectives[0]}</p>
+        <p>{state.statuses[lesson.day - 1].complete ? 'Core checks met' : lesson.guide.summary}</p>
       </article>)}
     </div>
     <section className="panel">
@@ -331,7 +332,8 @@ function App() {
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
   const audio = useJapaneseAudio()
-  const [page, id, mode] = hash.split('/')
+  const [page, id, mode, detail] = hash.split('/')
+  const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
   const today = jstDate()
   const state = deriveState(progress ?? emptyProgress, today)
   const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
@@ -353,8 +355,6 @@ function App() {
     refresh()
     const navigate = () => {
       setHash(window.location.hash.slice(1) || 'home')
-      window.scrollTo(0, 0)
-      document.getElementById('main')?.focus({ preventScroll: true })
     }
     const sync = (event: StorageEvent) => {
       if (event.key === 'nihongo-storage-change') refresh()
@@ -370,6 +370,12 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    if (page === 'lesson' && mode === 'study' && detail && goToActivity(detail)) return
+    window.scrollTo(0, 0)
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }, [hash, page, mode, detail])
+
   async function apply(incoming: Progress) {
     const updated = await updateProgress(incoming)
     setProgress(updated)
@@ -378,7 +384,7 @@ function App() {
 
   let content
   if ((page === 'lesson' || revision) && lesson) {
-    content = <LessonView key={revision?.id ?? id} lesson={lesson} revision={revision} preferences={preferences} audio={audio}
+    content = <LessonView key={revision?.id ?? id} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
       reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
       onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>

@@ -13,7 +13,7 @@ npm run dev
 
 Open the local URL printed by Vite. On Windows PowerShell, `npm.cmd` works if script execution blocks `npm.ps1`. The default development server is local to this computer.
 
-1. Open **Start Day 1**. Use furigana and optional romaji, and try the kana and speaking exercises aloud.
+1. Open **Start Day 1**. Each lesson begins with its learning goals, a memory tip for Cantonese speakers, a tappable 60-minute plan and the end-of-lesson target. Use furigana and optional romaji, and try the kana and speaking exercises aloud.
 2. Open **Daily check** for the randomized kana checks, reading, audio-only listening, vocabulary recall and grammar transfer. On a device without a Japanese voice, use a partner and log listening evidence manually. Browser speech does not assess pronunciation.
 3. In **Session log**, record actual minutes, any oral checks, and corrections. Friend practice counts within speaking time. Save the session before exporting it.
 4. Open **Progress** to confirm the actual study start if known, see evidence and checkpoint comparisons, or transfer progress. Review due items in the next lesson.

@@ -146,13 +146,13 @@ export function ReviewDeck({ ids, record, preferences }: { ids: string[]; record
   </>
 }
 
-const tabs = ['Kana', 'Reading', 'Listening', 'Vocabulary', 'Grammar'] as const
+export const checkKinds = ['kana', 'reading', 'listening', 'vocabulary', 'grammar'] as const
+export type CheckKind = typeof checkKinds[number]
 const sets = ['Taught in this lesson', 'Full hiragana (46)', 'Full katakana (46)'] as const
 
-export function Checks({ lesson, preferences, audio, record }: {
-  lesson: Lesson; preferences: Preferences; audio: Audio; record: RecordCheck
+export function Checks({ lesson, preferences, audio, record, kind, linkTo }: {
+  lesson: Lesson; preferences: Preferences; audio: Audio; record: RecordCheck; kind: CheckKind; linkTo: (kind: CheckKind) => string
 }) {
-  const [tab, setTab] = useState<typeof tabs[number]>('Kana')
   const [set, chooseSet] = useState<typeof sets[number]>(sets[0])
   const items = set === sets[0] ? kanaFor(lesson) : kanaItems.filter(item => item.script === (set === sets[1] ? 'hiragana' : 'katakana'))
   const [started, setStarted] = useState(false)
@@ -162,11 +162,11 @@ export function Checks({ lesson, preferences, audio, record }: {
   return <section className="panel">
     <h2>Daily check</h2>
     <p>Try each prompt once before revealing a model. You can skip a check and keep the result unassessed. Log oral and interview evidence separately below.</p>
-    <div className="actions" aria-label="Check type">
-      {tabs.map(name => <button type="button" key={name} aria-pressed={tab === name} onClick={() => { audio.stop(); setTab(name) }}>{name}</button>)}
-    </div>
-    <h3>{tab} check</h3>
-    {tab === 'Kana' && <>
+    <nav className="actions" aria-label="Check type">
+      {checkKinds.map(name => <a key={name} className="button capitalize" href={linkTo(name)} aria-current={kind === name ? 'page' : undefined} onClick={audio.stop}>{name}</a>)}
+    </nav>
+    <h3 className="capitalize-first">{kind} check</h3>
+    {kind === 'kana' && <>
       <label>Kana set
         <select value={set} onChange={event => { chooseSet(event.target.value as typeof set); setStarted(false) }}>
           {sets.map(name => <option key={name}>{name}</option>)}
@@ -174,11 +174,11 @@ export function Checks({ lesson, preferences, audio, record }: {
       </label>
       {started ? <KanaQuiz key={set} items={items} record={record} /> : <button type="button" onClick={() => setStarted(true)}>Start randomized kana check</button>}
     </>}
-    {(tab === 'Reading' || tab === 'Listening') &&
-      <Comprehension key={tab} lesson={lesson} skill={tab === 'Reading' ? 'reading' : 'listening'} preferences={preferences} audio={audio} record={record} />}
-    {tab === 'Vocabulary' && (vocabulary[vocabularyIndex]
+    {(kind === 'reading' || kind === 'listening') &&
+      <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record} />}
+    {kind === 'vocabulary' && (vocabulary[vocabularyIndex]
       ? <RetrievalCard key={vocabulary[vocabularyIndex]} id={vocabulary[vocabularyIndex]} preferences={preferences} record={record} onDone={() => setVocabularyIndex(vocabularyIndex + 1)} />
       : <p>Vocabulary check finished. Save the session to keep your attempts.</p>)}
-    {tab === 'Grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} record={record} transfer />}
+    {kind === 'grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} record={record} transfer />}
   </section>
 }

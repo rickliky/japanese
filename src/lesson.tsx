@@ -1,26 +1,93 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { blocks, rubric, skillLabels, sourceLabels } from '../content/curriculum.ts'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { blocks, rubric, skillLabels, sourceLabels, type Activity } from '../content/curriculum.ts'
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
-import { Checks, ReviewDeck } from './checks.tsx'
+import { Checks, ReviewDeck, type CheckKind } from './checks.tsx'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { introducedBy, kanaFor, quizId } from './learning.ts'
 import { jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import { errorMessage, recordId } from './storage.ts'
 
-export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study') => `#lesson/${lessonId(lesson.day)}/${mode}`
+export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study', section?: CheckKind | Activity | 'review') =>
+  `#lesson/${lessonId(lesson.day)}/${mode}${section ? `/${section}` : ''}`
+
+function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: number }) {
+  const kana = kanaFor(lesson).length
+  return <>
+    <div className="guide-grid">
+      <section className="panel guide-goals">
+        <p className="eyebrow">Learning goals</p>
+        <h2>What you’ll learn</h2>
+        <ul className="goal-list">{lesson.objectives.map(objective => <li key={objective}>{objective}</li>)}</ul>
+        {lesson.day > 1 && <a href={lessonPath(lessons[lesson.day - 2])}>Revisit Day {lesson.day - 1}</a>}
+      </section>
+      <section className="panel memory-tip">
+        <p className="eyebrow">Memory tip for Cantonese speakers</p>
+        <h2>{lesson.guide.memoryTitle}</h2>
+        <p>{lesson.guide.memoryTip}</p>
+      </section>
+    </div>
+    <section className="panel study-plan study-activity" id="activity-plan" tabIndex={-1} aria-labelledby="study-plan-title">
+      <div className="study-plan-heading">
+        <div><p className="eyebrow">Step by step</p><h2 id="study-plan-title">Your 60-minute plan</h2></div>
+        {reviewCount > 0 && <button type="button" className="review-shortcut" onClick={() => goToActivity('review')}>
+          Start with review · {reviewCount} due
+        </button>}
+      </div>
+      <p>{reviewCount > 0 ? 'Use the first few minutes to recall due items within today’s vocabulary time.' : 'Start with kana and work down the list.'} Tap an activity to jump to it.</p>
+      <ol className="activity-plan">
+        {blocks.map(([key, title, minutes], index) => <li key={key}>
+          <button type="button" onClick={() => goToActivity(key)}>
+            <span className="activity-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <span className="activity-copy"><strong>{title}</strong><span>{lesson.guide.actions[key]}</span></span>
+            <span className="activity-duration">{minutes} min <span aria-hidden="true">↓</span></span>
+          </button>
+        </li>)}
+      </ol>
+    </section>
+    <section className="panel finish-target">
+      <p className="eyebrow">End-of-lesson target</p>
+      <h2>What counts as enough today?</h2>
+      <ul className="goal-list">
+        <li>Recognize at least <strong>{Math.ceil(kana * 0.8)} of {kana}</strong> new kana and get the reading check right.</li>
+        <li>Understand one spoken prompt. A repeat or brief help is fine.</li>
+        <li>{lesson.guide.speakingTarget}</li>
+      </ul>
+      <p>Record how it went. If anything still needs practice, start there next time.</p>
+    </section>
+  </>
+}
+
+export function goToActivity(activity: string) {
+  const section = document.getElementById(`activity-${activity}`)
+  if (!section) return false
+  section.focus({ preventScroll: true })
+  section.scrollIntoView()
+  return true
+}
+
+function ActivitySection({ activity, title, children }: {
+  activity: Activity; title: string; children: ReactNode
+}) {
+  const index = blocks.findIndex(([key]) => key === activity)
+  const id = `activity-${activity}`
+  return <section className="panel study-activity" id={id} tabIndex={-1} aria-labelledby={`${id}-title`}>
+    <p className="eyebrow">{String(index + 1).padStart(2, '0')} · {blocks[index][2]} minutes</p>
+    <h2 id={`${id}-title`}>{title}</h2>
+    {children}
+  </section>
+}
 
 function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; reviewIds: string[]; record: (check: Check) => void
 }) {
   return <>
-    <section className="panel">
-      <h2>Begin with retrieval</h2>
+    <StudyGuide lesson={lesson} reviewCount={reviewIds.length} />
+    {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1} aria-labelledby="activity-review-title">
+      <h2 id="activity-review-title">Begin with retrieval</h2>
       <p>Use the first few minutes of the vocabulary block. Try each item before looking at the model.</p>
       <ReviewDeck ids={reviewIds} record={record} preferences={preferences} />
-    </section>
-    <section className="panel">
-      <p className="eyebrow">01 · 15 minutes</p>
-      <h2>Kana and reading</h2>
+    </section>}
+    <ActivitySection activity="kana" title="Kana and reading">
       <div className="kana-grid">
         {kanaFor(lesson).map(item => <button className="kana-tile" type="button" key={item.id}
           disabled={!audio.voice} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph, 0.75)}>
@@ -30,46 +97,42 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       </div>
       <p>{lesson.readingTip}</p>
       {!audio.voice && <p className="muted">No Japanese browser voice is available. Use the readings as a guide and ask a friend to model the sounds.</p>}
-      <p>Use the last few minutes of this block for the randomized kana check.</p>
-    </section>
-    <section className="panel">
-      <p className="eyebrow">02 · 10 minutes</p>
-      <h2>Vocabulary and useful phrases</h2>
+      <a className="button" href={lessonPath(lesson, 'check', 'kana')} onClick={audio.stop}>Open kana check</a>
+    </ActivitySection>
+    <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases">
+      <p>{lesson.guide.actions.vocabulary}</p>
       <div className="phrase-grid">{lesson.vocabulary.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} />)}</div>
       <h3>Put the words together</h3>
       <div className="phrase-grid">{lesson.phrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase} preferences={preferences} />)}</div>
-    </section>
-    <section className="panel">
-      <p className="eyebrow">03 · 10 minutes</p>
-      <h2>{lesson.grammar.title}</h2>
+      <a className="button" href={lessonPath(lesson, 'check', 'vocabulary')}>Practise vocabulary recall</a>
+    </ActivitySection>
+    <ActivitySection activity="grammar" title={lesson.grammar.title}>
       <p>{lesson.grammar.explanation}</p>
       <p><strong>Try it:</strong> {lesson.grammar.prompt}</p>
-      <a href={lessonPath(lesson, 'check')}>Open the checks for feedback</a>
-    </section>
-    <section className="panel">
-      <p className="eyebrow">04 · 10 minutes</p>
-      <h2>Listening and shadowing</h2>
-      <p>Start with the audio-only check before reading the transcript. Then listen to a model sentence slowly and at natural speed. Pause and echo aloud, then try saying it along with the voice.</p>
+      <a className="button" href={lessonPath(lesson, 'check', 'grammar')}>Try the grammar exercise</a>
+    </ActivitySection>
+    <ActivitySection activity="listening" title="Listening and shadowing">
+      <p>Try the audio-only check first. Then come back here: play the model slowly and echo it. When you’re comfortable, play it at natural speed and speak along.</p>
+      <a className="button" href={lessonPath(lesson, 'check', 'listening')} onClick={audio.stop}>Open audio-only check</a>
       <AudioButtons audio={audio} text={(lesson.phrases[0] ?? lesson.interviewModel)[0]} />
       <details><summary>Show shadowing text</summary>
         <PhraseView phrase={lesson.phrases[0] ?? lesson.interviewModel} preferences={preferences} />
       </details>
       <p className="muted">Browser audio is a listening aid. A partner or reviewed audio is needed for pronunciation feedback.</p>
-    </section>
-    <section className="panel">
-      <p className="eyebrow">05 · 10 minutes</p>
-      <h2>Speaking practice</h2>
+    </ActivitySection>
+    <ActivitySection activity="speaking" title="Speaking practice">
       <p>{lesson.speaking}</p>
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <FriendSheet lesson={lesson} />
-    </section>
-    <section className="panel">
-      <p className="eyebrow">06 · 5 minutes</p>
-      <h2>Interview practice and wrap-up</h2>
+    </ActivitySection>
+    <ActivitySection activity="interview" title="Interview practice and wrap-up">
       <InterviewPrompt lesson={lesson} preferences={preferences} />
-      <p>Try a short answer aloud, then log actual time, errors and support. Move on after at least 80% of the taught kana, a correct reading check, and listening and speaking evidence. Missing evidence can be added in a later session.</p>
-      <a className="button primary" href={lessonPath(lesson, 'check')}>Open daily check</a>
-    </section>
+      <p>Do the reading check, then log actual time and how much help you needed.</p>
+      <div className="actions">
+        <a className="button" href={lessonPath(lesson, 'check', 'reading')}>Open reading check</a>
+        <a className="button primary" href={lessonPath(lesson, 'log')}>Log and save session</a>
+      </div>
+    </ActivitySection>
   </>
 }
 
@@ -147,7 +210,7 @@ function EvidenceForm({ lesson, record }: { lesson: Lesson; record: (check: Chec
           {available.map(entry => <option key={entry} value={entry}>{sourceLabels[entry]}</option>)}
         </select>
       </label>
-      <label>Rubric v1
+      <label>Result and help needed
         <select value={score ?? ''} onChange={event => setScore(event.target.value === '' ? null : Number(event.target.value) as Score)}>
           <option value="">Not assessed</option>
           {rubric.map((anchor, value) => <option key={anchor} value={value}>{value} — {anchor}</option>)}
@@ -173,7 +236,13 @@ function SessionForm({ draft, setDraft, lesson, record, save, busy, revision }: 
   }))
   return <section className="panel">
     <h2>{revision ? 'Correct a saved session' : 'Study session log'}</h2>
-    <p>{revision ? 'This correction will supersede the original in totals. Both versions stay in history.' : 'Enter the minutes you actually studied. The suggested 60-minute schedule is never logged automatically.'}</p>
+    {revision
+      ? <p>This correction will supersede the original in totals. Both versions stay in history.</p>
+      : <ol className="log-guide">
+        <li>Enter the minutes you actually studied.</li>
+        <li>Add a speaking result below. If a friend ran the listening check, add that result too.</li>
+        <li>Tick the review box for the material you studied, then save. Your checks already in this draft will be saved with it.</li>
+      </ol>}
     <form onSubmit={save} className="stack">
       <label>Study date (JST)<input type="date" required max={jstDate()} value={draft.date} onChange={event => setDraft({ date: event.target.value })} /></label>
       <fieldset>
@@ -253,9 +322,19 @@ function newDraft(lesson: Lesson, revision?: Session): Session {
   }
 }
 
-export function LessonView({ lesson, mode, preferences, audio, reviewIds, onSave, revision }: {
+const lessonModes = [
+  ['study', 'Study', 'Follow the plan'],
+  ['check', 'Daily check', 'Try it from memory'],
+  ['log', 'Session log', 'Save what you did'],
+] as const
+
+const practiceSection: Record<CheckKind, Activity> = {
+  kana: 'kana', vocabulary: 'vocabulary', grammar: 'grammar', listening: 'listening', reading: 'interview',
+}
+
+export function LessonView({ lesson, mode, checkKind, preferences, audio, reviewIds, onSave, revision }: {
   lesson: Lesson; mode: 'study' | 'check' | 'log'; preferences: Preferences; audio: Audio;
-  reviewIds: string[]; onSave: (session: Session) => Promise<void>; revision?: Session
+  checkKind: CheckKind; reviewIds: string[]; onSave: (session: Session) => Promise<void>; revision?: Session
 }) {
   const key = `nihongo-draft:${lessonId(lesson.day)}:${lesson.version}:${revision?.id ?? 'new'}`
   const [initial] = useState(() => {
@@ -316,23 +395,31 @@ export function LessonView({ lesson, mode, preferences, audio, reviewIds, onSave
 
   const record = (check: Check) => setDraft(current => ({ ...current, checks: [...current.checks, check] }))
   return <>
-    <div className="section-heading">
-      <p className="eyebrow">Week 1 · Day {lesson.day} · v{lesson.version} · 60 minutes</p>
-      <h1>{lesson.title}</h1>
-      <p>Prerequisite: {lesson.day === 1 ? 'none — start here.' : <a href={lessonPath(lessons[lesson.day - 2])}>Day {lesson.day - 1} practice</a>}</p>
-      <ul>{lesson.objectives.map(objective => <li key={objective}>{objective}</li>)}</ul>
-    </div>
-    {!revision && <nav className="actions subnav" aria-label="Lesson modes">
-      {(['study', 'check', 'log'] as const).map((entry, index) => <a className="button" key={entry}
+    <section className={`lesson-cover${mode === 'study' ? '' : ' lesson-cover-compact'}`}>
+      <div>
+        <p className="eyebrow">Week 1 <span aria-hidden="true">·</span> Day {String(lesson.day).padStart(2, '0')} <span aria-hidden="true">·</span> 60 minutes</p>
+        <h1>{lesson.title}</h1>
+        <p className="cover-summary">{lesson.guide.summary}</p>
+        {mode === 'study' && <button className="cover-cta" type="button" onClick={() => goToActivity('plan')}>See today’s plan <span aria-hidden="true">↓</span></button>}
+      </div>
+      <span className="cover-kana" lang="ja" aria-hidden="true">{kanaFor(lesson)[0].glyph}</span>
+    </section>
+    {!revision && <nav className="lesson-modes" aria-label="Lesson modes">
+      {lessonModes.map(([entry, label, description], index) => <a className="lesson-mode" key={entry}
         aria-current={mode === entry ? 'page' : undefined} href={lessonPath(lesson, entry)} onClick={audio.stop}>
-        {['Study', 'Daily check', 'Session log'][index]}
+        <span className="mode-number" aria-hidden="true">{index + 1}</span>
+        <span><strong>{label}</strong><span className="mode-description" aria-hidden="true">{description}</span></span>
       </a>)}
     </nav>}
     {draftStatus && <p role="status" className="draft-status">{draftStatus}</p>}
     {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} />}
     {mode === 'check' && <>
-      <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} />
-      <a className="button primary" href={lessonPath(lesson, 'log')} onClick={audio.stop}>Open session log</a>
+      <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} kind={checkKind}
+        linkTo={kind => lessonPath(lesson, 'check', kind)} />
+      <div className="actions">
+        <a className="button" href={lessonPath(lesson, 'study', practiceSection[checkKind])} onClick={audio.stop}>Back to this activity</a>
+        <a className="button primary" href={lessonPath(lesson, 'log')} onClick={audio.stop}>Open session log</a>
+      </div>
     </>}
     {mode === 'log' && <SessionForm draft={draft} setDraft={patch => setDraft(current => ({ ...current, ...patch }))}
       lesson={lesson} record={record} save={save} busy={busy} revision={revision} />}

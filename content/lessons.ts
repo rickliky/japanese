@@ -1,3 +1,5 @@
+import type { Activity } from './curriculum.ts'
+
 export type Phrase = readonly [japanese: string, romaji: string, english: string, cantonese: string]
 type Word = readonly [id: string, ...Phrase]
 type Question = { japanese: string; choices: readonly [correct: string, ...distractors: string[]] }
@@ -7,6 +9,13 @@ export type Lesson = {
   version: number
   title: string
   objectives: string[]
+  guide: {
+    summary: string
+    memoryTitle: string
+    memoryTip: string
+    actions: Record<Activity, string>
+    speakingTarget: string
+  }
   kanaRows: number[]
   readingTip: string
   vocabulary: Word[]
@@ -40,6 +49,20 @@ export const lessons: Lesson[] = [
   {
     day: 1, version: 1, title: 'Introducing yourself',
     objectives: ['Recognize and say the five vowel kana.', 'Understand and give your name and origin.', 'Identify one spoken introduction question without reading it.'],
+    guide: {
+      summary: 'Learn the five hiragana vowels and give a two-part introduction: your name and where you’re from.',
+      memoryTitle: 'Use familiar kanji as meaning cues',
+      memoryTip: 'You may already know what 出身 means. Learn its Japanese sound, しゅっしん. Say it from the meaning, check the reading, then try again after two other cards. Keep furigana on; try with romaji off after the first pass.',
+      actions: {
+        kana: 'Hear and say あ い う え お. Then identify the sounds in random order.',
+        vocabulary: 'Start with name, Hong Kong and origin. Say the Japanese before revealing the model.',
+        grammar: 'Use the polite は … です pattern. Swap in another name or noun.',
+        listening: 'Try one audio-only question, then echo a short greeting.',
+        speaking: 'Give your name and origin, first with the model and then without it.',
+        interview: 'Give a short introduction, do the reading check, and save your session.',
+      },
+      speakingTarget: 'Say your name and where you’re from. A brief prompt or a pause is fine.',
+    },
     kanaRows: [0],
     readingTip: 'Say each vowel once. Then read あい and うえ without looking at the Latin letters. Keep each sound short and clear; う is less rounded than English “oo”.',
     vocabulary: [
@@ -72,6 +95,20 @@ export const lessons: Lesson[] = [
   {
     day: 2, version: 1, title: 'Where you live and work',
     objectives: ['Read the K row and review the vowels.', 'Say where you live and where you work using two set phrases.'],
+    guide: {
+      summary: 'Add the K row and learn to answer two everyday questions: where you live and where you work.',
+      memoryTitle: 'One Cantonese 喺, two Japanese patterns',
+      memoryTip: 'Practise に住んでいます for where you live and で働いています for where you work. Say each with a real place, then swap in a different one. Keep each particle attached to its verb as you practise.',
+      actions: {
+        kana: 'Recall Day 1 vowels, learn か き く け こ, and sound out いけ and こえ.',
+        vocabulary: 'Review due cards, then recall place and work words before revealing the model.',
+        grammar: 'Practise the two place patterns. Use the same city in both to hear the difference.',
+        listening: 'Listen for the difference between the two verbs before looking at the text.',
+        speaking: 'Ask your partner to mix up the live and work questions, then answer each.',
+        interview: 'Give one true sentence about your work, do the reading check, and save.',
+      },
+      speakingTarget: 'Give one answer about where you live and one about where you work. Use the particle that goes with each verb.',
+    },
     kanaRows: [1],
     readingTip: 'Spend 3 minutes on yesterday’s vowels, 7 on か き く け こ, and 5 on short words and the kana check. Try いけ (pond), こえ (voice) and かお (face). Sound out each kana before checking the meaning.',
     vocabulary: [
@@ -102,6 +139,20 @@ export const lessons: Lesson[] = [
   {
     day: 3, version: 1, title: 'Family and personal information',
     objectives: ['Read the S row, including し.', 'Use の to connect nouns and も to say “also”.'],
+    guide: {
+      summary: 'Add the S row and build short sentences about people using の (“my”) and も (“also”).',
+      memoryTitle: 'Use 嘅 and 都 as quick prompts',
+      memoryTip: 'Try 私の家族 from 我嘅屋企人 and も from the idea of 都. Change the person and say a new sentence before looking at the model. The substitutions show whether you remember the pattern.',
+      actions: {
+        kana: 'Mix the first two rows, add さ し す せ そ, and read すし, いす and かさ.',
+        vocabulary: 'Review due cards. For the new people words, recall their Japanese readings aloud.',
+        grammar: 'Use の to connect two nouns and も to add another person to the same description.',
+        listening: 'Try the audio-only check. Then listen for the familiar noun and the particle.',
+        speaking: 'Describe an imaginary person and answer one Day 2 question from memory.',
+        interview: 'Give one short reason for learning Japanese, do the reading check, and save.',
+      },
+      speakingTarget: 'Say one phrase with の and one sentence with も. Then try a Day 2 answer without the model.',
+    },
     kanaRows: [2],
     readingTip: 'Spend 3 minutes mixing vowels and K-row kana, 7 on さ し す せ そ, and 5 on short words and the kana check. Notice し is shi. Read すし (sushi), いす (chair) and かさ (umbrella).',
     vocabulary: [
