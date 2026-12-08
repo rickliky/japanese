@@ -34,6 +34,13 @@ function mockAccount(identity = user) {
         }
         return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
       }
+      if (url.pathname === '/auth/v1/verify') {
+        const submitted = request.postDataJSON()
+        if (!challenge || submitted.type !== 'email' || submitted.email !== identity.email || submitted.token !== '01234567') {
+          return reply({ msg: 'Email code is invalid or has expired', error_code: 'otp_expired' }, 403)
+        }
+        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
+      }
       if (url.pathname === '/auth/v1/user') return reply(identity)
       if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
       if (url.pathname !== '/rest/v1/study_workspaces' || request.headers().authorization !== `Bearer ${token}`) {
@@ -277,4 +284,27 @@ test('festival-only accounts open a single private trail and can resume on anoth
   } finally {
     await other.close()
   }
+})
+
+test('a Festival learner can finish signing in with the email code instead of a link', async ({ page, context }) => {
+  const email = 'code-player@example.test'
+  await mockAccount({
+    ...user, id: '37d445bb-5023-482a-8e80-279cedd403f9', email,
+    app_metadata: { study_access: 'festival', festival_name: 'Code Player' },
+  })(context)
+  await page.goto('./#festival')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await page.getByRole('button', { name: 'Enter email code instead' }).click()
+  const code = page.getByLabel('Email sign-in code')
+  await code.fill('12345678')
+  await page.getByRole('button', { name: 'Sign in with code' }).click()
+  await expect(page.getByRole('alert')).toContainText('Email code is invalid or has expired')
+  await code.fill('01234567')
+  await page.getByRole('button', { name: 'Sign in with code' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome, Code Player' })).toBeVisible()
+  await expect(page).toHaveURL(/#festival$/)
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  await expect(code).toHaveCount(0)
 })

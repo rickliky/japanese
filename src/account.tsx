@@ -106,6 +106,8 @@ type Account = ReturnType<typeof useAccountSync>
 export function AccountPanel({ account, festivalSignIn = false }: { account: Account; festivalSignIn?: boolean }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  const [enterCode, setEnterCode] = useState(false)
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [fromLink] = useState(() => {
     const url = new URL(window.location.href)
@@ -117,15 +119,22 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
 
   async function signIn(event: FormEvent) {
     event.preventDefault()
+    if (busy || (sent && !enterCode)) return
     setBusy(true)
     setMessage('')
     try {
-      const { error } = await client.auth.signInWithOtp({
-        email: email.trim(),
-        options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
-      })
-      if (error) throw error
-      setSent(true)
+      if (sent && enterCode) {
+        const { error } = await client.auth.verifyOtp({ email: email.trim(), token: code, type: 'email' })
+        if (error) throw error
+        setCode('')
+      } else {
+        const { error } = await client.auth.signInWithOtp({
+          email: email.trim(),
+          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+        })
+        if (error) throw error
+        setSent(true)
+      }
     } catch (error) {
       setMessage(errorMessage(error))
     } finally {
@@ -136,7 +145,12 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
   async function signOut() {
     const { error } = await client.auth.signOut({ scope: 'local' })
     if (error) setMessage(error.message)
-    else setSent(false)
+    else {
+      setSent(false)
+      setEnterCode(false)
+      setCode('')
+      setMessage('')
+    }
   }
 
   if (account.checking) return <p role="status">Checking your study sign-in…</p>
@@ -160,15 +174,23 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
       <p>{festivalSignIn
         ? 'Enter your email to get a sign-in link. Use the same email on each device to continue your own Festival trail.'
         : 'Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.'}</p>
-      {sent ? <p role="status">Check your email. Open the sign-in link in the same browser that requested it.</p> : <label>Email address
+      {sent ? <p role="status">Check your email. Open the newest link in this same browser, or enter the code from the email here instead.</p> : <label>Email address
         <input type="email" autoComplete="email" value={email} required onChange={event => setEmail(event.target.value)} />
       </label>}
+      {sent && enterCode && <label>Email sign-in code
+        <input type="text" inputMode="numeric" autoComplete="one-time-code" value={code} pattern="[0-9]{6,10}" maxLength={10} required
+          onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
+      </label>}
       <div className="actions">
-        {sent ? <button type="button" onClick={() => { setSent(false); setMessage('') }}>Back to email</button>
-          : <button className="primary" type="submit" disabled={busy}>Email me a sign-in link</button>}
+        {!sent ? <button className="primary" type="submit" disabled={busy}>Email me a sign-in link</button> : <>
+          {enterCode
+            ? <button className="primary" type="submit" disabled={busy}>{busy ? 'Checking code…' : 'Sign in with code'}</button>
+            : <button type="button" onClick={() => setEnterCode(true)}>Enter email code instead</button>}
+          <button type="button" disabled={busy} onClick={() => { setSent(false); setEnterCode(false); setCode(''); setMessage('') }}>Back to email</button>
+        </>}
       </div>
       {(message || (fromLink && !sent)) && <p role="alert" className="error">
-        {message || 'The sign-in link didn’t complete. Request a fresh link and open it in this browser.'}
+        {message || 'This link didn’t complete sign-in. Request a fresh email. Open its link in this browser or enter the code here. A link can only be used once.'}
       </p>}
     </form>
   </details>

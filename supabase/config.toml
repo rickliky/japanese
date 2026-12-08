@@ -7,3 +7,7 @@ enable_signup = false
 [auth.email]
 enabled = true
 enable_confirmations = true
+
+[auth.email.template.magic_link]
+subject = "Sign in to Nihongo Study"
+content_path = "./supabase/templates/magic_link.html"
