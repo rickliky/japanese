@@ -1,12 +1,12 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { checkpoints, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
+import { checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { checkKinds } from './checks.tsx'
 import { defaultPreferences, Japanese, type Preferences, useJapaneseAudio } from './japanese.tsx'
-import { deriveState } from './learning.ts'
-import { FriendSheet, goToActivity, InterviewPrompt, lessonPath, LessonView } from './lesson.tsx'
+import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
+import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, LessonView, studyPlanLink } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import './style.css'
@@ -49,20 +49,35 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
 
 function Home({ state, ready }: { state: State; ready: boolean }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
+  const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
+  const primary = scheduled ?? next
+  const overdue = state.statuses.filter(status => status.schedule === 'past' && !status.finished).length
   return <>
     <section className="hero">
       <div>
         <p className="eyebrow">12 weeks · 60 minutes a day</p>
         <h1>Japanese, one day at a time.</h1>
         <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
-        {next ? <a className="button primary" href={lessonPath(next)}>{state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
-          : <a className="button primary" href="#lessons">Open the roadmap</a>}
+        <div className="actions">
+          {primary ? <a className="button primary" href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
+            : <a className="button primary" href="#lessons">Open the roadmap</a>}
+          {ready && !state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
+        </div>
       </div>
       <span className="hero-kana" aria-hidden="true" lang="ja">あ</span>
     </section>
     {ready && <>
       <section className="tiles" aria-label="Study snapshot">
-        <div className="panel"><p className="eyebrow">Next up</p><h2>{next ? `Day ${next.day} · ${next.title}` : 'Review the published lessons'}</h2><p>{state.nextAction}</p></div>
+        <div className="panel">
+          <p className="eyebrow">{scheduled ? 'Today’s plan' : 'Next up'}</p>
+          <h2>{primary ? `Day ${primary.day} · ${primary.title}` : 'Review the published lessons'}</h2>
+          {primary && <LessonDate schedule={state.statuses[primary.day - 1]} />}
+          {scheduled ? <DailyProgress schedule={state.statuses[scheduled.day - 1]} /> : <p>{state.nextAction}</p>}
+          {overdue > 0 && <p><a href="#lessons">{overdue} overdue {overdue === 1 ? 'lesson' : 'lessons'} to finish</a></p>}
+          {scheduled && next && next.day !== scheduled.day && <p><a href={lessonPath(next)}>
+            {next.day < scheduled.day ? 'Earlier checks still open' : 'Next lesson after today'} · Day {next.day}
+          </a></p>}
+        </div>
         <div className="panel"><p className="eyebrow">Actual study</p><h2>{state.studyMinutes} min</h2><p>{state.completedLessons} of {lessons.length} published lessons met the core checks.</p></div>
         <div className="panel"><p className="eyebrow">Review due</p><h2>{state.reviews.length} items</h2>
           <p>{state.reviews[0] ? `Oldest due: ${state.reviews[0].due} JST` : 'No due items recorded.'}</p>
@@ -80,15 +95,25 @@ function Home({ state, ready }: { state: State; ready: boolean }) {
   </>
 }
 
+function DailyProgress({ schedule }: { schedule: LessonSchedule }) {
+  return <p className="daily-progress">
+    <strong>{schedule.metCount}/{schedule.targetCount} assessment targets met</strong> · {schedule.studyMinutes}/{dailyMinutes} study min
+    {schedule.scheduledMinutes !== null && schedule.scheduledMinutes !== schedule.studyMinutes && <span className="muted"> · {schedule.scheduledMinutes} min on the planned date</span>}
+  </p>
+}
+
 function LessonIndex({ state }: { state: State }) {
   return <>
     <h1>Lessons and roadmap</h1>
     <p>Days 1–{lastLesson.day} are ready to use. Use your checks and review results to guide later lessons.</p>
+    {!state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
     <div className="tiles">
       {lessons.map(lesson => <article className="panel" key={lesson.day}>
-        <p className="eyebrow">Day {lesson.day} · 60 min</p>
+        <p className="eyebrow">Day {lesson.day} · {dailyMinutes} min</p>
         <h2><a href={lessonPath(lesson)}>{lesson.title}</a></h2>
-        <p>{state.statuses[lesson.day - 1].complete ? 'Core checks met' : lesson.guide.summary}</p>
+        <LessonDate schedule={state.statuses[lesson.day - 1]} />
+        <p>{lesson.guide.summary}</p>
+        <DailyProgress schedule={state.statuses[lesson.day - 1]} />
       </article>)}
     </div>
     <section className="panel">
@@ -190,10 +215,13 @@ function PlanForm({ plan, save }: { plan: Plan | null; save: (plan: Plan) => Pro
   }
   return <form className="stack" onSubmit={submit}>
     <div className="form-grid">
-      <label>Confirmed study start (JST)<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label>
+      <label>Day 1 study date (JST)<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label>
       <label>Interview date (optional, JST)<input type="date" value={interview} onChange={event => setInterview(event.target.value)} /></label>
     </div>
-    <button type="submit" disabled={busy || (start === (plan?.startDate ?? '') && interview === (plan?.interviewDate ?? ''))}>Save plan locally</button>
+    <div className="actions">
+      <button type="button" onClick={() => setStart(jstDate())}>Use today for Day 1</button>
+      <button className="primary" type="submit" disabled={busy || (start === (plan?.startDate ?? '') && interview === (plan?.interviewDate ?? ''))}>Save plan locally</button>
+    </div>
     {message && <p role="alert" className="error">{message}</p>}
   </form>
 }
@@ -273,12 +301,22 @@ function ProgressView({ data, state, update }: { data: Progress; state: State; u
         {message && <p role="status">{message}</p>}
         {error && <p role="alert" className="error">{error}</p>}
       </section>
-      <section className="panel">
-        <h2>Study plan</h2>
-        <p>{state.plannedMinutes === null ? 'No confirmed start date.' : `${state.adherenceStatus}: ${state.actualMinutes} actual / ${state.plannedMinutes} planned minutes through ${state.asOf} JST.`}</p>
+      <section className="panel study-activity" id="study-plan" tabIndex={-1} aria-labelledby="study-plan-heading">
+        <h2 id="study-plan-heading">Study plan</h2>
+        <p>{state.plannedMinutes === null ? 'Set your Day 1 date to schedule one lesson per calendar day in Japan time.' : `${state.adherenceStatus}: ${state.actualMinutes} actual / ${state.plannedMinutes} planned minutes through ${state.asOf} JST.`}</p>
         <PlanForm key={state.plan?.id ?? 'baseline'} plan={state.plan} save={plan => update({ ...emptyProgress, plans: [plan] })} />
       </section>
     </div>
+    <section className="panel">
+      <h2>Daily schedule and results</h2>
+      <p>A day is finished once you meet all four assessment targets and log {dailyMinutes} minutes for its lesson. An overdue lesson stays open so you can catch up.</p>
+      <ol className="daily-schedule">
+        {lessons.map((lesson, index) => <li key={lesson.day}>
+          <div><h3><a href={lessonPath(lesson)}>Day {lesson.day} · {lesson.title}</a></h3><LessonDate schedule={state.statuses[index]} /></div>
+          <DailyProgress schedule={state.statuses[index]} />
+        </li>)}
+      </ol>
+    </section>
     <section className="panel">
       <h2>Checkpoint comparison</h2>
       <p>{state.checkpoint ? `Most recent scheduled checkpoint: Week ${state.checkpoint.week}.` : 'No checkpoint has come due. The first comparison is at Week 2.'}
@@ -331,10 +369,11 @@ function App() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
+  const [today, setToday] = useState(() => jstDate())
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
   const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
-  const today = jstDate()
+  const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
   const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
   const lesson = lessons.find(entry => lessonId(entry.day) === (revision?.lessonId ?? id) && (!revision || entry.version === revision.lessonVersion))
@@ -342,7 +381,10 @@ function App() {
 
   useEffect(() => {
     let alive = true
+    const updateDate = () => setToday(jstDate())
+    const clock = window.setInterval(updateDate, 60_000)
     const refresh = () => {
+      updateDate()
       // Cancel the effect's previous read before applying a newer one.
       const read = ++generation
       void readProgress().then(value => {
@@ -364,6 +406,7 @@ function App() {
     window.addEventListener('focus', refresh)
     return () => {
       alive = false
+      window.clearInterval(clock)
       window.removeEventListener('hashchange', navigate)
       window.removeEventListener('storage', sync)
       window.removeEventListener('focus', refresh)
@@ -372,9 +415,15 @@ function App() {
 
   useEffect(() => {
     if (page === 'lesson' && mode === 'study' && detail && goToActivity(detail)) return
+    if (page === 'progress' && id === 'plan' && ready) {
+      const plan = document.getElementById('study-plan')
+      plan?.focus({ preventScroll: true })
+      plan?.scrollIntoView()
+      return
+    }
     window.scrollTo(0, 0)
     document.getElementById('main')?.focus({ preventScroll: true })
-  }, [hash, page, mode, detail])
+  }, [hash, page, id, mode, detail, ready])
 
   async function apply(incoming: Progress) {
     const updated = await updateProgress(incoming)
@@ -384,7 +433,9 @@ function App() {
 
   let content
   if ((page === 'lesson' || revision) && lesson) {
+    const savedSessions = sessionsForLesson(lesson, currentRecords(progress?.sessions ?? [])).filter(session => session.date <= today)
     content = <LessonView key={revision?.id ?? id} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
+      schedule={state.statuses[lesson.day - 1]} savedSessions={savedSessions}
       reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
       onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
@@ -393,7 +444,7 @@ function App() {
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} />
   else if (page === 'interview') content = <Interview preferences={preferences} />
   else if (page === 'progress') content = progress ? <ProgressView data={progress} state={state} update={apply} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else content = <Home state={state} ready={progress !== null} />
+  else content = <Home state={state} ready={ready} />
 
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>

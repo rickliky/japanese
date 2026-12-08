@@ -8,6 +8,9 @@ export const blocks = [
 ] as const
 
 export type Activity = typeof blocks[number][0]
+export const dailyMinutes = blocks.reduce((total, [, , minutes]) => total + minutes, 0)
+export const kanaPassRatio = 0.8
+export const supportedPassScore = 2
 
 export const roadmap = [
   ['Sounds, first hiragana, polite noun sentences', 'Name, origin, residence and work', 'Recognize taught kana and answer learned questions with support.'],

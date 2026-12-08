@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { addDays, jstDate } from '../src/progress.ts'
 
 test('Pages subpath, reload, ruby and small-screen layout', async ({ page }) => {
   await page.goto('./#lesson/day-001/study')
@@ -41,6 +42,22 @@ test('Pages subpath, reload, ruby and small-screen layout', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Daily check' })).toBeVisible()
   await page.goto('./#lesson/day-004/study')
   await expect(page.getByRole('heading', { name: 'Lesson unavailable' })).toBeVisible()
+  await page.goto('./#progress/plan')
+  const plan = page.getByRole('region', { name: 'Study plan' })
+  await expect(plan).toBeFocused()
+  const today = jstDate()
+  await plan.getByRole('button', { name: 'Use today for Day 1' }).click()
+  await expect(plan.getByLabel('Day 1 study date (JST)')).toHaveValue(today)
+  await plan.getByLabel('Day 1 study date (JST)').fill(addDays(today, -1))
+  await plan.getByRole('button', { name: 'Save plan locally' }).click()
+  const schedule = page.locator('.daily-schedule li')
+  await expect(schedule.nth(0).getByText('Overdue', { exact: true })).toBeVisible()
+  await expect(schedule.nth(1).locator('time')).toHaveAttribute('datetime', today)
+  await expect(schedule.nth(1).getByText('Scheduled today', { exact: true })).toBeVisible()
+  await expect(schedule.nth(2).locator('time')).toHaveAttribute('datetime', addDays(today, 1))
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await page.getByRole('link', { name: 'Open today’s lesson · Day 2' }).click()
+  await expect(page.locator('.lesson-cover time')).toHaveAttribute('datetime', today)
 })
 
 test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data intact', async ({ page, browser }, testInfo) => {
@@ -75,6 +92,7 @@ test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data 
   await page.getByRole('button', { name: 'Play slow' }).click()
   await page.getByRole('button', { name: 'Where are you from?' }).click()
   await expect(page.locator('ruby rt').filter({ hasText: 'しゅっしん' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Did you meet today’s targets?' }).getByText('3 of 4 targets met')).toBeVisible()
   await page.getByRole('link', { name: 'Open session log' }).click()
   await page.getByLabel('Kana & reading').fill('15')
   await page.getByLabel('Speaking · plan').fill('10')
@@ -82,6 +100,7 @@ test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data 
   await page.getByLabel('Result and help needed').selectOption('2')
   await page.getByRole('button', { name: 'Add evidence to draft' }).click()
   await expect(page.getByText('8 check attempts in this draft')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Did you meet today’s targets?' }).getByText('4 of 4 targets met')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   await page.reload()
   await expect(page.getByText('Draft restored on this browser.')).toBeVisible()
@@ -90,6 +109,8 @@ test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data 
   await page.getByRole('button', { name: 'Save study session locally' }).click()
   await expect(page.getByRole('heading', { name: 'Progress and evidence' })).toBeVisible()
   await expect(page.getByText('25 min · 8 attempts')).toBeVisible()
+  await expect(page.locator('.daily-schedule li').first()).toContainText('4/4 assessment targets met · 25/60 study min')
+  await expect(page.locator('.daily-schedule li').first()).not.toContainText('Day finished')
   const downloaded = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export progress JSON' }).click()
   const download = await downloaded

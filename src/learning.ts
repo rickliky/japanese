@@ -1,4 +1,4 @@
-import { checkpoints, skillLabels } from '../content/curriculum.ts'
+import { checkpoints, dailyMinutes, kanaPassRatio, skillLabels, supportedPassScore } from '../content/curriculum.ts'
 import { kanaItems, kanaRows } from '../content/kana.ts'
 import { grammarId, lessonId, lessons, type Lesson } from '../content/lessons.ts'
 import { addDays, currentRecords, daysBetween, totalMinutes, type Check, type Progress, type Session, type Skill } from './progress.ts'
@@ -74,44 +74,80 @@ export function reviewState(sessions: Session[]) {
   }).sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id))
 }
 
-// Start date is an adherence baseline; lesson progression remains evidence-based.
-export function lessonResult(lesson: Lesson, sessions: Session[]) {
-  const candidates = sessions.filter(session => session.lessonId === lessonId(lesson.day) && session.lessonVersion === lesson.version)
+export const sessionsForLesson = (lesson: Lesson, sessions: Session[]) =>
+  sessions.filter(session => session.lessonId === lessonId(lesson.day))
+
+export type AssessmentMark = 'met' | 'practice' | 'unassessed'
+const mark = (assessed: boolean, passed: boolean): AssessmentMark => passed ? 'met' : assessed ? 'practice' : 'unassessed'
+
+// Assessment is based on saved checks, independent of when the lesson was planned.
+export function lessonResult(lesson: Lesson, candidates: Session[]) {
+  const current = candidates.filter(session => session.lessonVersion === lesson.version)
   const expected = kanaFor(lesson).map(item => item.id)
-  const trials = candidates.map(session => new Map(session.checks
-    .filter(check => check.source === 'browser-quiz')
+  const trials = current.map(session => new Map(session.checks
+    .filter(check => check.skill === 'kana' && check.source === 'browser-quiz')
     .map(check => [check.itemId, check])))
   const fullKana = trials.map(checks => expected.map(id => checks.get(id)))
     .filter(checks => checks.every(check => check?.skill === 'kana'))
-  const latestKana = fullKana.at(-1)
-  const kanaRatio = latestKana ? latestKana.filter(check => check && independent(check)).length / expected.length : null
-  const kanaPassed = fullKana.some(checks => checks.filter(check => check && independent(check)).length / expected.length >= 0.8)
-  const readingPassed = trials.some(checks => checks.get(quizId(lesson, 'reading'))?.correct === true)
-  const allChecks = candidates.flatMap(session => session.checks)
-  const heard = allChecks.some(check => check.itemId === quizId(lesson, 'listening') && (check.correct === true || (check.score ?? 0) >= 2))
-  const spoken = allChecks.some(check => check.itemId === quizId(lesson, 'speaking') && (check.score ?? 0) >= 2)
-  const complete = kanaPassed && readingPassed && heard && spoken
+  const scores = fullKana.map(checks => checks.filter(check => check && independent(check)).length)
+  const bestKana = scores.length ? Math.max(...scores) : null
+  const kanaRatio = bestKana === null ? null : bestKana / expected.length
+  const kanaPassed = kanaRatio !== null && kanaRatio >= kanaPassRatio
+  const allChecks = current.flatMap(session => session.checks)
+  const readings = allChecks.filter(check => check.skill === 'reading' && check.source === 'browser-quiz' && check.itemId === quizId(lesson, 'reading'))
+  const listens = allChecks.filter(check => check.skill === 'listening' && check.itemId === quizId(lesson, 'listening'))
+  const spoken = allChecks.filter(check => check.skill === 'speaking' && check.itemId === quizId(lesson, 'speaking'))
+  const reading = mark(readings.length > 0, readings.some(check => check.correct === true))
+  const listening = mark(listens.length > 0, listens.some(check => check.correct === true || (check.score ?? 0) >= supportedPassScore))
+  const speaking = mark(spoken.length > 0, spoken.some(check => (check.score ?? 0) >= supportedPassScore))
+  const marks = { kana: mark(bestKana !== null, kanaPassed), reading, listening, speaking }
+  const metCount = Object.values(marks).filter(status => status === 'met').length
+  const targetCount = Object.keys(marks).length
+  const complete = metCount === targetCount
+  const studyMinutes = candidates.reduce((sum, session) => sum + totalMinutes(session.minutes), 0)
   let nextAction = 'Complete the kana and reading checks.'
   if (complete) nextAction = 'Core checks met. Continue spaced review.'
   else if (kanaRatio !== null && kanaRatio < 0.6) nextAction = 'Reteach the missed kana and retest.'
   else if (kanaRatio !== null && !kanaPassed) nextAction = 'Review missed kana, then retest.'
-  else if (kanaPassed && readingPassed) nextAction = 'Collect listening and speaking evidence before advancing.'
-  return { complete, kanaRatio, readingPassed, heard, spoken, nextAction }
+  else if (kanaPassed && reading === 'met') nextAction = 'Complete the listening or speaking targets still open.'
+  return { complete, marks, metCount, targetCount, bestKana, kanaTotal: expected.length, studyMinutes, nextAction }
 }
+
+export type DailyAssessment = ReturnType<typeof lessonResult>
+
+function plannedLesson(lesson: Lesson, candidates: Session[], startDate: string | null, today: string) {
+  const assessment = lessonResult(lesson, candidates)
+  const scheduledDate = startDate ? addDays(startDate, lesson.day - 1) : null
+  const scheduledMinutes = scheduledDate === null ? null : candidates
+    .filter(session => session.date === scheduledDate)
+    .reduce((sum, session) => sum + totalMinutes(session.minutes), 0)
+  const finished = assessment.complete && assessment.studyMinutes >= dailyMinutes
+  const schedule = scheduledDate === null ? 'unscheduled' : scheduledDate === today ? 'today' : scheduledDate < today ? 'past' : 'upcoming'
+  const onDeadline = finished && scheduledDate && scheduledDate < today
+    ? lessonResult(lesson, candidates.filter(session => session.date <= scheduledDate))
+    : assessment
+  const finishedLate = finished && (!onDeadline.complete || onDeadline.studyMinutes < dailyMinutes)
+  return { ...assessment, scheduledDate, scheduledMinutes, finished, finishedLate, schedule } as const
+}
+
+export type LessonSchedule = ReturnType<typeof plannedLesson>
+export const scheduleLabels = {
+  unscheduled: 'Date not set', today: 'Scheduled today', past: 'Overdue', upcoming: 'Upcoming',
+} as const
 
 export function deriveState(progress: Progress, today: string) {
   const plan = currentRecords(progress.plans)[0] ?? null
   const sessions = currentRecords(progress.sessions).filter(record => record.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date) || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
   const planDays = plan?.startDate ? Math.max(0, Math.min(84, daysBetween(plan.startDate, today) + 1)) : null
-  const plannedMinutes = planDays === null ? null : planDays * 60
+  const plannedMinutes = planDays === null ? null : planDays * dailyMinutes
   const startDate = plan?.startDate
   const actualMinutes = startDate
     ? sessions.filter(session => session.date >= startDate && session.date < addDays(startDate, 84))
       .reduce((sum, session) => sum + totalMinutes(session.minutes), 0)
     : null
   const adherence = plannedMinutes && actualMinutes !== null ? actualMinutes / plannedMinutes : null
-  const statuses = lessons.map(lesson => lessonResult(lesson, sessions))
+  const statuses = lessons.map(lesson => plannedLesson(lesson, sessionsForLesson(lesson, sessions), startDate ?? null, today))
   const nextLesson = lessons.find((_, index) => !statuses[index].complete)
   const items = reviewState(sessions)
   const interview = new Set(sessions.flatMap(session => session.interviewPractice ? [session.interviewPractice] : []))

@@ -162,9 +162,31 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .study-activity { scroll-margin-block-start: 1rem; }
 .study-activity:focus { outline: 2px solid #71947e; outline-offset: 3px; }
 .log-guide { display: grid; gap: .25rem; margin-block: .75rem 1.15rem; }
+.lesson-date { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .55rem; margin-block: .55rem; }
+.lesson-date time { font-weight: 700; }
+.cover-date-link { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: .35rem; color: #f5e9cb; }
+.cover-date-link:hover { color: white; }
+.lesson-cover .lesson-date { margin-bottom: .75rem; }
+.schedule-badge {
+  display: inline-block; padding: .2rem .52rem; border-radius: .45rem;
+  background: #eeece3; color: #4e5248; font-size: .8rem; font-weight: 700;
+}
+.schedule-badge[data-status="met"], .schedule-badge[data-status="finished"] { background: #dcebe0; color: #1f5339; }
+.schedule-badge[data-status="today"] { background: #e0ece9; color: #224f48; }
+.schedule-badge[data-status="past"], .schedule-badge[data-status="practice"] { background: #fae9cc; color: #704722; }
+.daily-schedule { display: grid; gap: .75rem; padding: 0; margin-bottom: 0; list-style: none; }
+.daily-schedule li { border: 1px solid var(--line); border-radius: .65rem; padding: .85rem; }
+.daily-schedule h3 { margin: 0; }
+.daily-schedule .daily-progress { margin-bottom: 0; }
+.daily-progress { font-size: .9rem; }
+.assessment-results { background: #f3f6ed; border-color: #cad8c8; }
+.assessment-list { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; margin-block: .8rem; }
+.assessment-list > div { padding: .7rem; background: var(--paper); border-radius: .55rem; }
+.assessment-list dt { font-weight: 750; margin-bottom: .25rem; }
+.assessment-list dd { margin: 0; }
 
 @media (max-width: 680px) {
-  .guide-grid, .activity-plan { grid-template-columns: 1fr; }
+  .guide-grid, .activity-plan, .assessment-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 540px) {
   .site-header .muted { font-size: .82rem; }

@@ -48,6 +48,9 @@ const validateSchema = new Ajv({ ownProperties: true, strictRequired: false }).c
 export const maxImportBytes = 5 * 1024 * 1024
 
 const jstFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' })
+const calendarFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+})
 const dayMs = 86_400_000
 export function jstDate(date = new Date()) {
   const parts = Object.fromEntries(jstFormatter.formatToParts(date).map(part => [part.type, part.value]))
@@ -55,6 +58,7 @@ export function jstDate(date = new Date()) {
 }
 export const daysBetween = (earlier: string, later: string) => (Date.parse(later) - Date.parse(earlier)) / dayMs
 export const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * dayMs).toISOString().slice(0, 10)
+export const formatStudyDate = (date: string) => calendarFormatter.format(new Date(`${date}T00:00:00Z`))
 export const totalMinutes = (minutes: Session['minutes']) => Object.values(minutes).reduce((sum, count) => sum + count, 0)
 
 export function validDate(date: string) {

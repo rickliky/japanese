@@ -2,6 +2,8 @@ import { mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promis
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { dailyMinutes } from '../content/curriculum.ts'
+import { lessons } from '../content/lessons.ts'
 import { deriveState } from '../src/learning.ts'
 import { emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate } from '../src/progress.ts'
 
@@ -43,6 +45,10 @@ async function run() {
   if (command === 'report') {
     const state = deriveState(await readCanonical(records), today)
     console.log(`As of ${today} JST: ${state.studyMinutes} minutes, ${state.completedLessons} core checks met, ${state.reviews.length} reviews due.`)
+    const planned = state.statuses.flatMap((status, index) => status.scheduledDate
+      ? [`Day ${lessons[index].day} (${status.scheduledDate}): ${status.metCount}/${status.targetCount} targets, ${status.studyMinutes}/${dailyMinutes} min${status.finishedLate ? ' · finished late' : status.finished ? ' · finished on time' : status.schedule === 'past' ? ' · overdue' : ''}`]
+      : [])
+    if (planned.length) console.log(`Daily schedule: ${planned.join('; ')}`)
     console.log(`Next lesson: ${state.nextLessonId ?? 'all published lesson checks met'}. ${state.nextAction}`)
     console.log(`Latest skill evidence: ${Object.entries(state.skills).map(([skill, evidence]) =>
       `${skill}: ${evidence ? `${evidence.date} (${evidence.check.source})` : 'not assessed'}`).join('; ')}`)

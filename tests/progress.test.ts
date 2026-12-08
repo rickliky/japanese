@@ -41,6 +41,8 @@ test('blank state has no assessed skills, start date or due review', () => {
   assert.equal(blank.plan, null)
   assert.equal(blank.adherence, null)
   assert.equal(blank.skills.pronunciation, null)
+  assert.equal(blank.statuses[0].scheduledDate, null)
+  assert.equal(blank.statuses[0].marks.kana, 'unassessed')
   assert.deepEqual(blank.reviews, [])
   assert.equal(jstDate(new Date('2026-12-07T15:05:00Z')), date)
   assert.equal(validDate('2026-02-30'), false)
@@ -53,7 +55,9 @@ test('first lesson advances on objective and oral evidence rather than minutes o
     { itemId: quizId(lesson, 'reading'), skill: 'reading', mode: 'recognition', correct: true, source: 'browser-quiz', assistance: 'none' },
   ]
   const written = makeSession(0, { minutes: { ...zeroMinutes, kana: 15 }, checks: objective })
-  assert.equal(deriveState(data(written), date).nextLessonId, 'day-001')
+  const afterWritten = deriveState(data(written), date)
+  assert.equal(afterWritten.nextLessonId, 'day-001')
+  assert.deepEqual(afterWritten.statuses[0].marks, { kana: 'met', reading: 'met', listening: 'unassessed', speaking: 'unassessed' })
   const oral = makeSession(1, { checks: [
     { itemId: quizId(lesson, 'listening'), skill: 'listening', mode: 'recognition', correct: true, source: 'browser-quiz', assistance: 'some', plays: 2 },
     { itemId: quizId(lesson, 'speaking'), skill: 'speaking', mode: 'application', score: 2, source: 'native-feedback', assistance: 'some' },
@@ -62,6 +66,25 @@ test('first lesson advances on objective and oral evidence rather than minutes o
   assert.equal(result.nextLessonId, 'day-002')
   assert.equal(result.baseline.hiragana, 5)
   assert.equal(result.skills.pronunciation, null)
+  assert.equal(result.statuses[0].metCount, 4)
+  assert.equal(result.statuses[0].finished, false)
+
+  const plan = { id: 'test-plan', replaces: null, createdAt: '2026-12-08T00:00:00Z', startDate: date, interviewDate: null }
+  const late = { ...oral, minutes: { ...zeroMinutes, listening: 20, speaking: 25 } }
+  const makeDatePlan = (...sessions: Session[]) => ({ ...data(...sessions), plans: [plan] })
+  const behind = deriveState(makeDatePlan(written), addDays(date, 1))
+  assert.deepEqual(behind.statuses.map(status => status.schedule), ['past', 'today', 'upcoming'])
+  assert.deepEqual(behind.statuses.map(status => status.scheduledDate), [date, addDays(date, 1), addDays(date, 2)])
+  assert.equal(behind.statuses[0].finished, false)
+  const finishedLate = deriveState(makeDatePlan(written, late), addDays(date, 1)).statuses[0]
+  assert.equal(finishedLate.finished, true)
+  assert.equal(finishedLate.finishedLate, true)
+  assert.equal(finishedLate.scheduledMinutes, 15)
+  assert.equal(finishedLate.studyMinutes, 60)
+  const finishedOnTime = deriveState(makeDatePlan(written, { ...late, date }), addDays(date, 1)).statuses[0]
+  assert.equal(finishedOnTime.finished, true)
+  assert.equal(finishedOnTime.finishedLate, false)
+  assert.equal(finishedOnTime.scheduledMinutes, 60)
 })
 
 test('review dates, misses and delayed transfer are evidence-driven', () => {
