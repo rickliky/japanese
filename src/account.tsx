@@ -102,12 +102,27 @@ export function useAccountSync() {
 }
 
 type Account = ReturnType<typeof useAccountSync>
+const emailCodeEnabled = import.meta.env.NIHONGO_PUBLIC_EMAIL_CODE_ENABLED === 'true'
+
+function copiedSignInLink(value: string, redirectTo: string) {
+  const message = 'Copy the link directly from the newest sign-in email and paste it here without opening it first.'
+  let link: URL
+  try {
+    link = new URL(value.trim())
+  } catch {
+    throw new Error(message)
+  }
+  if (link.origin !== new URL(import.meta.env.NIHONGO_PUBLIC_SUPABASE_URL).origin || link.pathname !== '/auth/v1/verify' ||
+    link.username || link.password || link.hash || link.searchParams.get('type') !== 'magiclink' ||
+    !link.searchParams.get('token') || link.searchParams.get('redirect_to') !== redirectTo) throw new Error(message)
+  return link.href
+}
 
 export function AccountPanel({ account, festivalSignIn = false }: { account: Account; festivalSignIn?: boolean }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
-  const [enterCode, setEnterCode] = useState(false)
-  const [code, setCode] = useState('')
+  const [method, setMethod] = useState<'link' | 'code' | null>(null)
+  const [signInValue, setSignInValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [fromLink] = useState(() => {
     const url = new URL(window.location.href)
@@ -116,21 +131,32 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
   const [message, setMessage] = useState('')
   if (!supabase) return null
   const client = supabase
+  const redirectTo = `${window.location.origin}${window.location.pathname}`
+
+  function backToEmail() {
+    setSent(false)
+    setMethod(null)
+    setSignInValue('')
+    setMessage('')
+  }
 
   async function signIn(event: FormEvent) {
     event.preventDefault()
-    if (busy || (sent && !enterCode)) return
+    if (busy || (sent && !method)) return
     setBusy(true)
     setMessage('')
     try {
-      if (sent && enterCode) {
-        const { error } = await client.auth.verifyOtp({ email: email.trim(), token: code, type: 'email' })
+      if (sent && method === 'link') {
+        window.location.assign(copiedSignInLink(signInValue, redirectTo))
+        setSignInValue('')
+      } else if (sent && method === 'code') {
+        const { error } = await client.auth.verifyOtp({ email: email.trim(), token: signInValue, type: 'email' })
         if (error) throw error
-        setCode('')
+        setSignInValue('')
       } else {
         const { error } = await client.auth.signInWithOtp({
           email: email.trim(),
-          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+          options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
         })
         if (error) throw error
         setSent(true)
@@ -145,12 +171,7 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
   async function signOut() {
     const { error } = await client.auth.signOut({ scope: 'local' })
     if (error) setMessage(error.message)
-    else {
-      setSent(false)
-      setEnterCode(false)
-      setCode('')
-      setMessage('')
-    }
+    else backToEmail()
   }
 
   if (account.checking) return <p role="status">Checking your study sign-in…</p>
@@ -174,23 +195,29 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
       <p>{festivalSignIn
         ? 'Enter your email to get a sign-in link. Use the same email on each device to continue your own Festival trail.'
         : 'Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.'}</p>
-      {sent ? <p role="status">Check your email. Open the newest link in this same browser, or enter the code from the email here instead.</p> : <label>Email address
+      {sent ? <p role="status">Check your email. Open the newest link in this same browser. If your mail app opens another browser, copy the link without opening it and paste it here.</p> : <label>Email address
         <input type="email" autoComplete="email" value={email} required onChange={event => setEmail(event.target.value)} />
       </label>}
-      {sent && enterCode && <label>Email sign-in code
-        <input type="text" inputMode="numeric" autoComplete="one-time-code" value={code} pattern="[0-9]{6,10}" maxLength={10} required
-          onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
+      {sent && method === 'code' && <label>Email sign-in code
+        <input type="text" inputMode="numeric" autoComplete="one-time-code" value={signInValue} pattern="[0-9]{6,10}" maxLength={10} required
+          onChange={event => setSignInValue(event.target.value.replace(/\D/g, ''))} />
+      </label>}
+      {sent && method === 'link' && <label>Sign-in link from your email
+        <input type="password" inputMode="url" autoComplete="off" value={signInValue} required onChange={event => setSignInValue(event.target.value)} />
       </label>}
       <div className="actions">
         {!sent ? <button className="primary" type="submit" disabled={busy}>Email me a sign-in link</button> : <>
-          {enterCode
-            ? <button className="primary" type="submit" disabled={busy}>{busy ? 'Checking code…' : 'Sign in with code'}</button>
-            : <button type="button" onClick={() => setEnterCode(true)}>Enter email code instead</button>}
-          <button type="button" disabled={busy} onClick={() => { setSent(false); setEnterCode(false); setCode(''); setMessage('') }}>Back to email</button>
+          {method === 'code' && <button className="primary" type="submit" disabled={busy}>{busy ? 'Checking code…' : 'Sign in with code'}</button>}
+          {method === 'link' && <button className="primary" type="submit" disabled={busy}>Open sign-in link</button>}
+          {!method && <>
+            <button type="button" onClick={() => setMethod('link')}>Paste email link instead</button>
+            {emailCodeEnabled && <button type="button" onClick={() => setMethod('code')}>Enter email code instead</button>}
+          </>}
+          <button type="button" disabled={busy} onClick={backToEmail}>Back to email</button>
         </>}
       </div>
       {(message || (fromLink && !sent)) && <p role="alert" className="error">
-        {message || 'This link didn’t complete sign-in. Request a fresh email. Open its link in this browser or enter the code here. A link can only be used once.'}
+        {message || 'This link didn’t complete sign-in. Request a fresh email and open or paste its link in this browser. A link can only be used once.'}
       </p>}
     </form>
   </details>

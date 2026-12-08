@@ -35,6 +35,13 @@ function mockAccount(identity = user) {
         return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
       }
       if (url.pathname === '/auth/v1/verify') {
+        if (method === 'GET') {
+          if (!challenge || url.searchParams.get('token') !== 'mock-magic-link') return reply({ msg: 'Invalid test link' }, 403)
+          const callback = new URL(url.searchParams.get('redirect_to')!)
+          callback.searchParams.set('code', code)
+          // WebKit does not allow route.fulfill to return a redirect status.
+          return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(callback.href)})</script>` })
+        }
         const submitted = request.postDataJSON()
         if (!challenge || submitted.type !== 'email' || submitted.email !== identity.email || submitted.token !== '01234567') {
           return reply({ msg: 'Email code is invalid or has expired', error_code: 'otp_expired' }, 403)
@@ -307,4 +314,29 @@ test('a Festival learner can finish signing in with the email code instead of a 
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Email address')).toBeVisible()
   await expect(code).toHaveCount(0)
+})
+
+test('a Festival learner can paste a fresh link in the browser that requested it', async ({ page, context }) => {
+  const email = 'link-player@example.test'
+  await mockAccount({
+    ...user, id: 'f8c44638-9a74-4d8f-8177-8612ab06aad5', email,
+    app_metadata: { study_access: 'festival', festival_name: 'Link Player' },
+  })(context)
+  await page.goto('./#festival')
+  const callback = new URL('./', page.url()).href
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await page.getByRole('button', { name: 'Paste email link instead' }).click()
+  const field = page.getByLabel('Sign-in link from your email')
+  const verify = page.getByRole('button', { name: 'Open sign-in link' })
+  const link = new URL('https://nihongo-auth.test/auth/v1/verify')
+  link.search = new URLSearchParams({ type: 'magiclink', token: 'mock-magic-link', redirect_to: 'https://example.test/' }).toString()
+  await field.fill(link.href)
+  await verify.click()
+  await expect(page.getByRole('alert')).toContainText('Copy the link directly')
+  link.searchParams.set('redirect_to', callback)
+  await field.fill(link.href)
+  await verify.click()
+  await expect(page.getByRole('heading', { name: 'Welcome, Link Player' })).toBeVisible()
+  await expect(page).toHaveURL(/#festival$/)
 })
