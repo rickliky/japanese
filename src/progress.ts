@@ -28,6 +28,7 @@ export type Session = Revision & {
   lessonVersion: number
   rubricVersion: 1
   minutes: Record<Activity, number>
+  completedActivities?: Activity[]
   introduced: string[]
   checks: Check[]
   notes: string

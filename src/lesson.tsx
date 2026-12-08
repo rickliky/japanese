@@ -5,7 +5,7 @@ import { Checks, ReviewDeck } from './checks.tsx'
 import { draftKey, type CheckKind, type KanaRun } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import { PersonalPractice } from './learner-profile.tsx'
-import { introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
+import { completedStudySteps, introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import type { LearnerProfile } from './profile.ts'
 import { errorMessage, recordId } from './storage.ts'
@@ -27,8 +27,15 @@ export function LessonDate({ schedule }: { schedule: LessonSchedule }) {
   </div>
 }
 
-function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: number }) {
+const assessmentForStep: Partial<Record<Activity, keyof DailyAssessment['marks']>> = {
+  kana: 'kana', listening: 'listening', speaking: 'speaking', interview: 'reading',
+}
+
+function StudyGuide({ lesson, reviewCount, completed, marks }: {
+  lesson: Lesson; reviewCount: number; completed: ReadonlySet<Activity>; marks: DailyAssessment['marks']
+}) {
   const kana = kanaFor(lesson).length
+  const next = blocks.find(([key]) => !completed.has(key))?.[0]
   return <>
     <div className="guide-grid">
       <section className="panel guide-goals">
@@ -50,15 +57,29 @@ function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: numb
           Start with review · {reviewCount} due
         </button>}
       </div>
-      <p>{reviewCount > 0 ? 'Use the first few minutes to recall due items within today’s vocabulary time.' : 'Start with kana and work down the list.'} Tap an activity to jump to it.</p>
+      <p><strong>{completed.size} of {blocks.length} study steps done.</strong> Tap a step to jump to it, then mark it done when you finish.</p>
+      {reviewCount > 0 && <p>Use the first few minutes to recall due items within today’s vocabulary time.</p>}
       <ol className="activity-plan">
-        {blocks.map(([key, title, minutes], index) => <li key={key}>
-          <button type="button" onClick={() => goToActivity(key)}>
-            <span className="activity-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-            <span className="activity-copy"><strong>{title}</strong><span>{lesson.guide.expectations[key].focus}</span></span>
-            <span className="activity-duration">{minutes} min <span aria-hidden="true">↓</span></span>
-          </button>
-        </li>)}
+        {blocks.map(([key, title, minutes], index) => {
+          const step = completed.has(key) ? 'done' : key === next ? 'next' : 'todo'
+          const skill = assessmentForStep[key]
+          const mark = skill ? marks[skill] : undefined
+          return <li key={key}>
+            <button type="button" data-step={step} onClick={() => goToActivity(key)}>
+              <span className="activity-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+              <span className="activity-copy">
+                <strong>{title}</strong><span>{lesson.guide.expectations[key].focus}</span>
+                <span className="step-badges">
+                  <span className="schedule-badge" data-status={step}>{step === 'done' ? 'Done' : step === 'next' ? 'Next step' : 'To do'}</span>
+                  {skill && mark && mark !== 'unassessed' && <span className="schedule-badge capitalize" data-status={mark}>
+                    {skill} {mark === 'met' ? 'passed' : 'retake required'}
+                  </span>}
+                </span>
+              </span>
+              <span className="activity-duration">{minutes} min <span aria-hidden="true">↓</span></span>
+            </button>
+          </li>
+        })}
       </ol>
     </section>
     <section className="panel finish-target">
@@ -83,8 +104,17 @@ export function goToActivity(activity: string) {
   return true
 }
 
-function ActivitySection({ activity, title, lesson, children }: {
-  activity: Activity; title: string; lesson: Lesson; children: ReactNode
+type StepChecklist = { saved: ReadonlySet<Activity>; completed: ReadonlySet<Activity>; toggle: (key: Activity, checked: boolean) => void }
+
+function updateCompletedActivities(session: Session, key: Activity, checked: boolean) {
+  const completed = new Set(session.completedActivities ?? [])
+  if (checked) completed.add(key)
+  else completed.delete(key)
+  return [...completed]
+}
+
+function ActivitySection({ activity, title, lesson, steps, children }: {
+  activity: Activity; title: string; lesson: Lesson; steps: StepChecklist; children: ReactNode
 }) {
   const index = blocks.findIndex(([key]) => key === activity)
   const id = `activity-${activity}`
@@ -93,17 +123,24 @@ function ActivitySection({ activity, title, lesson, children }: {
     <h2 id={`${id}-title`}>{title}</h2>
     <StudyFocus expectation={lesson.guide.expectations[activity]} />
     {children}
+    <div className="actions step-footer">
+      <label className="toggle"><input type="checkbox" checked={steps.completed.has(activity)} disabled={steps.saved.has(activity)}
+        onChange={event => steps.toggle(activity, event.target.checked)} />
+        {steps.saved.has(activity) ? 'Done in a saved session' : 'Mark this study step done'}
+      </label>
+      <button type="button" onClick={() => goToActivity('plan')}>Back to plan</button>
+    </div>
   </section>
 }
 
-function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile }: {
+function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile, steps, marks }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; reviewIds: string[]; record: (check: Check) => void
-  profile?: LearnerProfile
+  profile?: LearnerProfile; steps: StepChecklist; marks: DailyAssessment['marks']
 }) {
   const priority = new Set(lesson.guide.priorityWords)
   const sortedWords = lesson.vocabulary.slice().sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a)))
   return <>
-    <StudyGuide lesson={lesson} reviewCount={reviewIds.length} />
+    <StudyGuide lesson={lesson} reviewCount={reviewIds.length} completed={steps.completed} marks={marks} />
     {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1} aria-labelledby="activity-review-title">
       <h2 id="activity-review-title">Begin with retrieval</h2>
       <StudyFocus expectation={{
@@ -113,7 +150,7 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile }:
       }} />
       <ReviewDeck ids={reviewIds} record={record} preferences={preferences} audio={audio} />
     </section>}
-    <ActivitySection activity="kana" title="Kana and reading" lesson={lesson}>
+    <ActivitySection activity="kana" title="Kana and reading" lesson={lesson} steps={steps}>
       <div className="kana-grid">
         {kanaFor(lesson).map(item => <button className="kana-tile" type="button" key={item.id}
           disabled={!audio.canPlay(item.glyph)} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph)}>
@@ -124,18 +161,18 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile }:
       <p>{lesson.readingTip}</p>
       <a className="button" href={lessonPath(lesson, 'check', 'kana')} onClick={audio.stop}>Open kana check</a>
     </ActivitySection>
-    <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases" lesson={lesson}>
+    <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases" lesson={lesson} steps={steps}>
       <div className="phrase-grid">{sortedWords.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} audio={audio} priority={priority.has(id)} />)}</div>
       <h3>Put the words together</h3>
       <div className="phrase-grid">{lesson.phrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase} preferences={preferences} audio={audio} />)}</div>
       <a className="button" href={lessonPath(lesson, 'check', 'vocabulary')}>Practise vocabulary recall</a>
     </ActivitySection>
-    <ActivitySection activity="grammar" title={lesson.grammar.title} lesson={lesson}>
+    <ActivitySection activity="grammar" title={lesson.grammar.title} lesson={lesson} steps={steps}>
       <p>{lesson.grammar.explanation}</p>
       <p><strong>Try it:</strong> {lesson.grammar.prompt}</p>
       <a className="button" href={lessonPath(lesson, 'check', 'grammar')}>Try the grammar exercise</a>
     </ActivitySection>
-    <ActivitySection activity="listening" title="Listening and shadowing" lesson={lesson}>
+    <ActivitySection activity="listening" title="Listening and shadowing" lesson={lesson} steps={steps}>
       <p>Try the audio-only check first. Then come back here: play the model slowly and echo it. When you’re comfortable, play it at natural speed and speak along.</p>
       <a className="button" href={lessonPath(lesson, 'check', 'listening')} onClick={audio.stop}>Open audio-only check</a>
       <AudioButtons audio={audio} text={(lesson.phrases[0] ?? lesson.interviewModel)[0]} />
@@ -144,13 +181,13 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile }:
       </details>
       <p className="muted">Use the audio to practise listening and shadowing. Ask a partner for feedback on your own pronunciation.</p>
     </ActivitySection>
-    <ActivitySection activity="speaking" title="Speaking practice" lesson={lesson}>
+    <ActivitySection activity="speaking" title="Speaking practice" lesson={lesson} steps={steps}>
       <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} />
       <p>{lesson.speaking}</p>
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <FriendSheet lesson={lesson} />
     </ActivitySection>
-    <ActivitySection activity="interview" title="Interview practice and wrap-up" lesson={lesson}>
+    <ActivitySection activity="interview" title="Interview practice and wrap-up" lesson={lesson} steps={steps}>
       <InterviewPrompt lesson={lesson} preferences={preferences} audio={audio} profile={profile} />
       <p>Do the reading check, then log actual time and how much help you needed.</p>
       <div className="actions">
@@ -283,6 +320,14 @@ function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, sy
         </div>
         <p><strong>{totalMinutes(draft.minutes)} minutes</strong> logged in this draft</p>
       </fieldset>
+      {revision && <fieldset>
+        <legend>Study steps done</legend>
+        {blocks.map(([key, name]) => <label className="toggle" key={key}>
+          <input type="checkbox" checked={draft.completedActivities?.includes(key) ?? false}
+            onChange={event => setDraft({ completedActivities: updateCompletedActivities(draft, key, event.target.checked) })} />
+          {name}
+        </label>)}
+      </fieldset>}
       {itemIds.length > 0 && <label className="toggle"><input type="checkbox" checked={itemIds.every(id => draft.introduced.includes(id))}
         onChange={event => setDraft({ introduced: event.target.checked ? itemIds : [] })} /> I studied this lesson’s kana, vocabulary and grammar; add them to spaced review.</label>}
       <fieldset>
@@ -411,8 +456,8 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
   async function save(event: FormEvent) {
     event.preventDefault()
     setMessage('')
-    if (!totalMinutes(draft.minutes) && !draft.checks.length && !draft.notes.trim() && !draft.introduced.length) {
-      setMessage('Add actual study minutes, a check, or notes before saving.')
+    if (!revision && !totalMinutes(draft.minutes) && !draft.checks.length && !draft.notes.trim() && !draft.introduced.length && !draft.completedActivities?.length) {
+      setMessage('Add actual study minutes, a check, a completed step, or notes before saving.')
       return
     }
     setBusy(true)
@@ -433,7 +478,17 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
     ...current, kana, resume,
     session: check ? { ...current.session, checks: [...current.session.checks, check] } : current.session,
   }))
-  const assessment = lessonResult(lesson, [...savedSessions.filter(session => session.id !== draft.id), draft])
+  const priorSessions = savedSessions.filter(session => session.id !== draft.id)
+  const assessment = lessonResult(lesson, [...priorSessions, draft])
+  const savedSteps = completedStudySteps(lesson, priorSessions)
+  const steps: StepChecklist = {
+    saved: savedSteps,
+    completed: new Set([...savedSteps, ...(draft.completedActivities ?? [])]),
+    toggle: (key, checked) => workspace.edit(current => ({
+      ...current, resume,
+      session: { ...current.session, completedActivities: updateCompletedActivities(current.session, key, checked) },
+    })),
+  }
   const results = mode !== 'study' && !revision
     ? <DailyResults lesson={lesson} hasDraft={workspace.hasDraft} active={mode === 'log' ? 'log' : checkKind} assessment={assessment} />
     : null
@@ -463,7 +518,8 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
         }
       }}>Reload synced draft</button> : <button type="button" onClick={() => void workspace.flush().catch(() => {})}>Retry draft sync</button>}
     </div>}
-    {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} profile={profile} />}
+    {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds}
+      record={record} profile={profile} steps={steps} marks={assessment.marks} />}
     {mode === 'check' && <>
       <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} kind={checkKind}
         run={workspace.draft.kana} changeKana={changeKana} recorded={draft.checks} marks={assessment.marks} linkTo={kind => lessonPath(lesson, 'check', kind)} />

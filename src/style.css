@@ -180,6 +180,11 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .55rem;
   width: 100%; height: 100%; padding: .75rem; text-align: left; background: #faf9f3; border-color: var(--line);
 }
+.activity-plan button[data-step="done"] { background: #e9f2e8; border-color: #a5c4ad; }
+.activity-plan button[data-step="next"] { background: #edf4fb; border-color: #93afca; }
+.activity-plan button:hover:not(:disabled) { border-color: #527569; }
+.step-badges { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+.step-footer { justify-content: space-between; border-top: 1px solid var(--line); padding-top: .45rem; margin-top: 1rem; }
 .activity-copy { display: grid; gap: .15rem; }
 .activity-copy > span { font-size: .875rem; font-weight: 450; color: var(--soft); }
 .activity-duration { white-space: nowrap; color: var(--dark); font-weight: 700; font-size: .78rem; padding-top: .22rem; }
@@ -196,7 +201,8 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   display: inline-block; padding: .2rem .52rem; border-radius: .45rem;
   background: #eeece3; color: #4e5248; font-size: .8rem; font-weight: 700;
 }
-.schedule-badge[data-status="met"], .schedule-badge[data-status="finished"] { background: #dcebe0; color: #1f5339; }
+.schedule-badge[data-status="met"], .schedule-badge[data-status="finished"], .schedule-badge[data-status="done"] { background: #dcebe0; color: #1f5339; }
+.schedule-badge[data-status="next"] { background: #dceafa; color: #214966; }
 .schedule-badge[data-status="today"] { background: #e0ece9; color: #224f48; }
 .schedule-badge[data-status="past"], .schedule-badge[data-status="practice"] { background: #fae9cc; color: #704722; }
 .daily-schedule { display: grid; gap: .75rem; padding: 0; margin-bottom: 0; list-style: none; }

@@ -87,6 +87,8 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
   await page.getByRole('combobox', { name: 'Person 1 relationship' }).selectOption('daughter')
   await page.getByRole('button', { name: 'Save study profile' }).click()
   await expect(page.getByText('Profile saved and synced.')).toBeVisible()
+  await page.goto('./#lesson/day-001/study/kana')
+  await page.getByRole('region', { name: 'Kana and reading' }).getByLabel('Mark this study step done').check()
   await page.goto('./#lesson/day-001/check/kana')
   await page.getByRole('button', { name: 'Start randomized kana check' }).click()
   const readings: Record<string, string> = { あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o' }
@@ -124,6 +126,7 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
     await desktop.getByLabel('Kana & reading').fill('15')
     await desktop.getByRole('button', { name: 'Save study session and sync' }).click()
     await expect(desktop.getByText('15 min · 4 attempts')).toBeVisible()
+    await expect(desktop.locator('.daily-schedule li').first()).toContainText('1/6 study steps marked done')
     await desktop.goto('./#lesson/day-001/study/speaking')
     const speaking = desktop.getByRole('region', { name: 'Speaking practice' })
     await speaking.getByText('Your introduction', { exact: true }).click()

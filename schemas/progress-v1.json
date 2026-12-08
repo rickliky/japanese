@@ -82,6 +82,11 @@
           }
         },
         "introduced": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+        "completedActivities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["kana", "vocabulary", "grammar", "listening", "speaking", "interview"] }
+        },
         "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
         "notes": { "$ref": "#/definitions/note" },
         "interviewPractice": { "anyOf": [{ "$ref": "#/definitions/id" }, { "type": "null" }] },

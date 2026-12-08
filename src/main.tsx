@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
+import { blocks, checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, useAccountSync } from './account.tsx'
@@ -124,6 +124,7 @@ function DailyProgress({ schedule }: { schedule: LessonSchedule }) {
   return <p className="daily-progress">
     <strong>{schedule.metCount}/{schedule.targetCount} assessment targets met</strong> · {schedule.studyMinutes}/{dailyMinutes} study min
     {schedule.scheduledMinutes !== null && schedule.scheduledMinutes !== schedule.studyMinutes && <span className="muted"> · {schedule.scheduledMinutes} min on the planned date</span>}
+    <span className="muted"> · {schedule.completedSteps}/{blocks.length} study steps marked done</span>
   </p>
 }
 

@@ -77,6 +77,10 @@ export function reviewState(sessions: Session[]) {
 export const sessionsForLesson = (lesson: Lesson, sessions: Session[]) =>
   sessions.filter(session => session.lessonId === lessonId(lesson.day))
 
+export function completedStudySteps(lesson: Lesson, sessions: Session[]) {
+  return new Set(sessions.filter(session => session.lessonVersion === lesson.version).flatMap(session => session.completedActivities ?? []))
+}
+
 export type AssessmentMark = 'met' | 'practice' | 'unassessed'
 const mark = (assessed: boolean, passed: boolean): AssessmentMark => passed ? 'met' : assessed ? 'practice' : 'unassessed'
 export const minimumKanaCorrect = (count: number) => Math.ceil(count * kanaPassRatio)
@@ -137,7 +141,8 @@ function plannedLesson(lesson: Lesson, candidates: Session[], startDate: string 
     ? lessonResult(lesson, candidates.filter(session => session.date <= scheduledDate))
     : assessment
   const finishedLate = finished && (!onDeadline.complete || onDeadline.studyMinutes < dailyMinutes)
-  return { ...assessment, scheduledDate, scheduledMinutes, finished, finishedLate, schedule } as const
+  const completedSteps = completedStudySteps(lesson, candidates).size
+  return { ...assessment, scheduledDate, scheduledMinutes, finished, finishedLate, schedule, completedSteps } as const
 }
 
 export type LessonSchedule = ReturnType<typeof plannedLesson>
