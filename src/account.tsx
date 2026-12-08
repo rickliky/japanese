@@ -3,7 +3,8 @@ import { errorMessage } from './storage.ts'
 import { emptyWorkspace, fetchWorkspace, saveWorkspace, supabase, type ChangeWorkspace, type Workspace } from './sync.ts'
 
 export function useAccountSync() {
-  const [userId, setUserId] = useState<string | null>(null)
+  const [identity, setIdentity] = useState<{ id: string; email: string | null } | null>(null)
+  const userId = identity?.id ?? null
   const [checking, setChecking] = useState(!!supabase)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [status, setStatus] = useState('')
@@ -33,10 +34,15 @@ export function useAccountSync() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setChecking(false)
       const id = session?.user.id ?? null
+      const email = session?.user.email ?? null
+      setIdentity(current => {
+        if (!id) return null
+        if (current?.id === id && current.email === email) return current
+        return { id, email }
+      })
       if (active.current === id) return
       active.current = id
       revision.current = -1
-      setUserId(id)
       setWorkspace(null)
       setStatus('')
       setPending(0)
@@ -85,7 +91,7 @@ export function useAccountSync() {
     return row.workspace
   }
 
-  return { userId, checking, workspace, status, pending, change, refresh, readCurrent }
+  return { userId, email: identity?.email ?? null, checking, workspace, status, pending, change, refresh, readCurrent }
 }
 
 type Account = ReturnType<typeof useAccountSync>
@@ -128,7 +134,8 @@ export function AccountPanel({ account }: { account: Account }) {
 
   if (account.checking) return <p role="status">Checking your study sign-in…</p>
   if (account.userId) return <section className="account-bar" aria-label="Study account">
-    <div>
+    <div className="account-identity">
+      {account.email && <p>Signed in as <strong dir="auto">{account.email}</strong></p>}
       <strong role="status">{account.pending ? 'Syncing…' : account.status ? 'Sync needs attention' : account.workspace ? 'Synced' : 'Loading your study account…'}</strong>
       {account.status && <p className="error">{account.status}</p>}
       {message && <p role="alert" className="error">{message}</p>}

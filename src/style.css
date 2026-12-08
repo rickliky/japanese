@@ -97,6 +97,8 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   border: 1px solid #cad8c8; background: #edf3e9; border-radius: .65rem; padding: .4rem .8rem; margin-bottom: .7rem;
 }
 .account-bar .actions, .account-bar p:last-child { margin-bottom: 0; }
+.account-identity { min-width: 0; }
+.account-identity > p:first-child { margin-bottom: .2rem; }
 .account-bar form { max-width: 32rem; padding-bottom: .5rem; }
 
 .lesson-cover {

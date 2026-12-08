@@ -36,6 +36,7 @@ function mockAccount() {
         return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user })
       }
       if (url.pathname === '/auth/v1/user') return reply(user)
+      if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
       if (url.pathname !== '/rest/v1/study_workspaces' || request.headers().authorization !== `Bearer ${token}`) {
         return reply({ message: 'Private account required' }, 401)
       }
@@ -57,12 +58,15 @@ function mockAccount() {
 }
 
 async function signIn(page: Page) {
+  await expect(page.getByText(`Signed in as ${accountEmail}`, { exact: true })).toHaveCount(0)
   await page.getByText('Sign in to sync your progress', { exact: true }).click()
   await page.getByLabel('Email address').fill(accountEmail)
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
   await expect(page.getByText('Check your email.', { exact: false })).toBeVisible()
   await page.goto(`./?code=${code}`)
-  await expect(page.getByRole('region', { name: 'Study account' }).getByText('Synced', { exact: true })).toBeVisible()
+  const account = page.getByRole('region', { name: 'Study account' })
+  await expect(account.getByText(`Signed in as ${accountEmail}`, { exact: true })).toBeVisible()
+  await expect(account.getByText('Synced', { exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.has('code')).toBe(false)
 }
 
@@ -116,6 +120,9 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
     await page.goto('./#progress')
     await page.reload()
     await expect(page.getByText('15 min · 4 attempts')).toHaveCount(1)
+    await expect(page.getByText(`Signed in as ${accountEmail}`, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(page.getByText(`Signed in as ${accountEmail}`, { exact: true })).toHaveCount(0)
   } finally {
     await second.close()
   }
