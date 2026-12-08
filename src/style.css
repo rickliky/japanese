@@ -154,6 +154,16 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .lesson-shortcuts { margin-block: 1rem; }
 .lesson-cover .lesson-shortcuts { margin-bottom: 0; }
 .study-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; }
+.family-festival-entry, .festival-trail-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; }
+.family-festival-entry p, .festival-trail-heading h2 { margin-bottom: 0; }
+.festival-cover { background: radial-gradient(ellipse at top right, #843f45, #4d253d 65%); }
+.festival-stamps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; list-style: none; padding: 0; }
+.festival-stamps li { display: grid; gap: .15rem; background: #f6f2ec; border: 1px solid var(--line); border-radius: .65rem; padding: .65rem; }
+.festival-stamps li[data-stamped="true"] { background: #f5e9cb; border-color: #bc9362; }
+.festival-puzzle { border: 1px solid #ded0bb; padding: clamp(.85rem, 3vw, 1.35rem); margin-block: 1rem; }
+.festival-puzzle:focus { outline: 2px solid #926a41; outline-offset: 2px; }
+.festival-japanese { max-width: 40rem; }
+.festival-japanese.glyph { font-size: clamp(2.5rem, 8vw, 4rem); }
 .activity-number {
   display: inline-grid; place-items: center; flex: none; width: 1.65rem; height: 1.65rem;
   border-radius: .4rem; background: #e7eee3; color: var(--dark); font-size: .8rem; font-weight: 750;

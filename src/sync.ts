@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 import { createClient } from '@supabase/supabase-js'
 import { validateDraft, type StudyDraft } from './draft.ts'
+import { validateFestival, type FestivalProgress } from './festival-progress.ts'
 import { validateProfile, type LearnerProfile } from './profile.ts'
 import { currentRecords, emptyProgress, mergeProgress, validateProgress, type Progress, type Session } from './progress.ts'
 import { accountStorage } from './storage.ts'
 
 export type SyncedDraft = { stamp: string; updatedAt: string; draft: StudyDraft }
-export type Workspace = { schemaVersion: 1; progress: Progress; drafts: Record<string, SyncedDraft>; profile?: LearnerProfile }
+export type Workspace = { schemaVersion: 1; progress: Progress; drafts: Record<string, SyncedDraft>; profile?: LearnerProfile; festival?: FestivalProgress }
 type WorkspaceRow = { revision: number; workspace: Workspace }
 
 const url = import.meta.env?.NIHONGO_PUBLIC_SUPABASE_URL
@@ -33,6 +34,7 @@ export function readWorkspace(value: unknown): Workspace {
     if (typeof entry?.stamp !== 'string' || !Number.isFinite(Date.parse(entry.updatedAt))) throw new Error('Invalid synced draft revision.')
     validateDraft(key, entry.draft)
   }
+  if (workspace.festival !== undefined) validateFestival(workspace.festival)
   return workspace.profile === undefined ? workspace : { ...workspace, profile: validateProfile(workspace.profile) }
 }
 

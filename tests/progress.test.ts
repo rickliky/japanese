@@ -4,10 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { festivalClues } from '../content/festival.ts'
 import { kanaItems } from '../content/kana.ts'
 import { grammarId, japaneseText, lessonId, lessons } from '../content/lessons.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
 import { addStudyTime, draftKey, draftStudyTime, validateDraft, type StudyDraft } from '../src/draft.ts'
+import { addFestivalPlayer, emptyFestival, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
@@ -55,6 +57,10 @@ test('kana share consistent speech and listening and answer models have two reco
       assert.notEqual(clip.natural, clip.slow)
     }
   }
+  for (const clue of festivalClues.values()) {
+    if (clue.skill === 'listening' || clue.skill === 'speaking') assert.ok(audio[clue.japanese]?.natural, clue.id)
+    if (clue.skill === 'speaking') assert.ok(audio[clue.model]?.natural, clue.id)
+  }
 })
 
 test('blank state has no assessed skills, start date or due review', () => {
@@ -82,6 +88,39 @@ test('draft timing keeps partial minutes across activities and preserves prior m
   const second = addStudyTime(restored, { ...zeroMinutes, vocabulary: 30_000 })
   assert.deepEqual(second.session.minutes, { ...zeroMinutes, speaking: 5, kana: 1 })
   assert.deepEqual(draftStudyTime(second), { ...zeroMinutes, speaking: 300_000, kana: 35_000, vocabulary: 30_000 })
+})
+
+test('festival missions adapt by skill on each player’s next JST day', () => {
+  const ids = [crypto.randomUUID(), crypto.randomUUID()]
+  let progress = addFestivalPlayer(addFestivalPlayer(emptyFestival, ids[0], 'Player One'), ids[1], 'Player Two')
+  for (const id of ids) progress = startFestivalRound(progress, id, 0, date)
+  const play = (playerIndex: number, dayIndex: number, at: string, answer: (clueId: string) => Omit<FestivalAttempt, 'id' | 'clueId' | 'at'>) => {
+    for (const clueId of progress.players[playerIndex].rounds[dayIndex].deck) {
+      const attempt = { ...answer(clueId), id: crypto.randomUUID(), clueId, at }
+      progress = recordFestivalAttempt(progress, ids[playerIndex], dayIndex, attempt)
+      assert.equal(recordFestivalAttempt(progress, ids[playerIndex], dayIndex, attempt), progress)
+    }
+  }
+  const noHelp = { help: 'none', plays: 0, slow: false } as const
+  // The last minute of Dec 8 in Japan is still Dec 8, but the next UTC
+  // minute is already eligible for the Dec 9 mission.
+  play(0, 0, '2026-12-08T14:59:00.000Z', clueId => {
+    const skill = festivalClues.get(clueId)!.skill
+    if (skill === 'speaking') return { ...noHelp, response: { type: 'speaking', score: 3, source: 'self' } }
+    return { ...noHelp, plays: skill === 'listening' ? 2 : 0, response: { type: 'choice', option: 0 } }
+  })
+  play(1, 0, '2026-12-08T13:00:00.000Z', clueId => {
+    const skill = festivalClues.get(clueId)!.skill
+    if (skill === 'speaking') return { ...noHelp, response: { type: 'speaking', score: 3, source: 'partner' } }
+    return { ...noHelp, plays: skill === 'listening' ? 1 : 0, response: { type: 'choice', option: skill === 'listening' ? 0 : null } }
+  })
+  assert.throws(() => startFestivalRound(progress, ids[0], 1, date), /next JST day/)
+  for (const id of ids) progress = startFestivalRound(progress, id, 1, addDays(date, 1))
+  const [one, two] = progress.players.map(player => player.rounds[1].deck)
+  assert.ok(one.includes('stall-kata-ko') && one.includes('stall-coupon') && one.includes('stall-where-work') && one.includes('stall-say-origin'))
+  assert.ok(two.includes('stall-i') && two.includes('stall-money') && two.includes('stall-visitor') && two.includes('stall-say-reason'))
+  assert.deepEqual(validateFestival(JSON.parse(JSON.stringify(progress))), progress)
+  assert.deepEqual(readWorkspace({ ...emptyWorkspace, festival: progress }).festival, progress)
 })
 
 test('first lesson advances on objective and oral evidence rather than minutes or page visits', () => {

@@ -5,6 +5,8 @@ import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, useAccountSync } from './account.tsx'
 import { draftKey, migrationDrafts } from './draft.ts'
+import { emptyFestival } from './festival-progress.ts'
+import { FamilyFestival } from './festival.tsx'
 import { defaultPreferences, Japanese, PronunciationButton, type Preferences, useJapaneseAudio } from './japanese.tsx'
 import { ProfileForm } from './learner-profile.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
@@ -66,7 +68,9 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
   </details>
 }
 
-function Home({ state, ready, resume, name }: { state: State; ready: boolean; resume: ReturnType<typeof latestContinuation>; name?: string }) {
+function Home({ state, ready, resume, name, familyAvailable }: {
+  state: State; ready: boolean; resume: ReturnType<typeof latestContinuation>; name?: string; familyAvailable: boolean
+}) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
   const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
   const scheduledLocked = scheduled && scheduled.day > state.unlockedThrough
@@ -93,6 +97,10 @@ function Home({ state, ready, resume, name }: { state: State; ready: boolean; re
       <span className="hero-kana" aria-hidden="true" lang="ja">あ</span>
     </section>
     {ready && <>
+      {familyAvailable && <section className="panel family-festival-entry">
+        <div><h2>🏮 Family Festival</h2><p>Three short games to discover what each player can already do in Japanese.</p></div>
+        <a className="button" href="#festival">Open Family Festival</a>
+      </section>}
       <section className="tiles" aria-label="Study snapshot">
         <div className="panel">
           <p className="eyebrow">{todayLesson ? 'Today’s plan' : 'Next up'}</p>
@@ -527,6 +535,16 @@ function App() {
   else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check', 'kana')} />
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} unlockedThrough={state.unlockedThrough} />
   else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} profile={account.workspace?.profile} />
+  else if (page === 'festival') content = account.userId && account.workspace
+    ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
+        suggestions={[...new Set((account.workspace.profile?.people ?? []).filter(person => person.relationship === 'daughter')
+          .map(person => person.name || person.japaneseName))]}
+        save={update => account.change(workspace => {
+          const existing = workspace.festival ?? emptyFestival
+          const festival = update(existing)
+          return festival === existing ? workspace : { ...workspace, festival }
+        })} />
+    : <section className="panel"><h1>Family Festival</h1><p>Sign in above to play. Each player’s progress is saved privately in the signed-in account.</p></section>
   else if (page === 'profile') content = account.userId ? <ProfileForm key={account.userId} profile={account.workspace?.profile} save={async (profile, expected) => {
     await account.change(workspace => {
       const current = JSON.stringify(workspace.profile ?? emptyProfile)
@@ -542,7 +560,7 @@ function App() {
       const drafts = migrationDrafts()
       await account.change(workspace => migrateWorkspace(workspace, local, drafts))
     } : undefined} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else content = <Home state={state} ready={ready} resume={resume}
+  else content = <Home state={state} ready={ready} resume={resume} familyAvailable={!!account.userId}
     name={account.workspace?.profile?.name || account.workspace?.profile?.japaneseName} />
 
   return <>
