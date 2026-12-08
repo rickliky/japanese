@@ -4,6 +4,9 @@ export type Phrase = readonly [japanese: string, romaji: string, english: string
 type Word = readonly [id: string, ...Phrase]
 type Question = { japanese: string; choices: readonly [correct: string, ...distractors: string[]] }
 export type StudyExpectation = { focus: string; enough: string; later: string }
+const alexIntroduction: Phrase = [
+  '私{わたし}はアレックスです。', 'Watashi wa Arekkusu desu.', 'I’m Alex. Substitute your own name.', '我係 Alex。',
+]
 
 export type Lesson = {
   day: number
@@ -21,7 +24,7 @@ export type Lesson = {
   readingTip: string
   vocabulary: Word[]
   phrases: Phrase[]
-  grammar: { title: string; explanation: string; prompt: string; answer: Phrase }
+  grammar: { title: string; explanation: string; prompt: string; answer: Phrase; guidedName?: boolean }
   reading: Question
   listening: Question
   speaking: string
@@ -32,7 +35,9 @@ export type Lesson = {
 }
 
 export const lessonId = (day: number) => `day-${String(day).padStart(3, '0')}`
-export const grammarId = (day: number) => `grammar-${lessonId(day)}`
+// The earlier Day 1 job prompt used grammar-day-001. Keep those recorded
+// attempts separate from recall of the new name frame.
+export const grammarId = (day: number) => day === 1 ? 'grammar-day-001-name' : `grammar-${lessonId(day)}`
 
 export const interviewBank: Record<string, { label: string; japanese: string; english: string }> = {
   'intro': { label: 'Introduce yourself', japanese: '自己紹介{じこしょうかい}をお願{ねが}いします。', english: 'Please introduce yourself.' },
@@ -57,7 +62,7 @@ export const lessons: Lesson[] = [
       expectations: {
         kana: { focus: 'See あ・い・う・え・お and say their sounds.', enough: 'Get 4 of 5 right in random order with romaji hidden or covered during practice. Then try あい and うえ aloud.', later: 'Writing the characters from memory or learning the rest of the alphabet.' },
         vocabulary: { focus: 'Recall the Japanese sounds for name, Hong Kong, and origin.', enough: 'From the meaning, say each of the three focus words once before revealing it. Retry the ones you missed.', later: 'Writing the kanji or recalling all five words perfectly.' },
-        grammar: { focus: 'Put a name into the pattern: 私は［name］です.', enough: 'Say a sentence with your name and another with a different name. Say は as wa in this pattern.', later: 'Memorizing grammar terminology or every use of は.' },
+        grammar: { focus: 'Keep the sentence shape. Change just the name.', enough: 'Listen to the example, repeat it, then read the same sentence with your name. Keep the model in front of you.', later: 'Writing from memory, translating a new sentence, or learning the grammar terms.' },
         listening: { focus: 'Understand the gist of one spoken introduction question.', enough: 'Choose the meaning by ear before seeing the text. A replay is fine; one key word may be enough. Then echo a short bit of the model.', later: 'Writing it in kana, catching every syllable, or copying the pitch perfectly.' },
         speaking: { focus: 'Give your name and where you’re from.', enough: 'Say two short answers. Try without reading; a brief prompt or a pause is fine. Record how much help you used.', later: 'Giving a polished speech or answering the optional question about where you live.' },
         interview: { focus: 'Practise a short, truthful self-introduction.', enough: 'Say your name and origin once aloud. Add a greeting or closing if ready, then do the reading check and log your time.', later: 'Memorizing the full model or sounding fluent.' },
@@ -76,15 +81,16 @@ export const lessons: Lesson[] = [
     ],
     phrases: [
       ['はじめまして。', 'Hajimemashite.', 'Nice to meet you.', '初次見面。'],
-      ['私{わたし}はアレックスです。', 'Watashi wa Arekkusu desu.', 'I’m Alex. Substitute your own name.', '我係 Alex。'],
+      alexIntroduction,
       ['香港{ほんこん}出身{しゅっしん}です。', 'Honkon shusshin desu.', 'I’m from Hong Kong. Substitute your own origin.', '我來自香港。'],
       ['よろしくお願{ねが}いします。', 'Yoroshiku onegaishimasu.', 'Pleased to meet you. A polite closing to an introduction.', '請多多指教。'],
     ],
     grammar: {
-      title: 'Topic は + information + です',
-      explanation: 'In 私はアレックスです, 私 is the topic, は marks what we are talking about (read it wa here), アレックス is the new information, and です makes the noun sentence polite. Cantonese 我係 Alex puts 係 before the name; Japanese puts です at the end. Omit 私は when it’s already obvious who you mean, as in 香港出身です.',
-      prompt: 'Say “I’m a manager” as a grammar substitution, regardless of your own job.',
-      answer: ['私{わたし}はマネージャーです。', 'Watashi wa manējā desu.', 'I’m a manager.', '我係經理。'],
+      title: 'Say your name using a sentence frame',
+      explanation: 'Cantonese puts 係 before the name in 我係 Alex. Japanese puts the polite ending です (desu) after the name. Start with 私は (watashi wa), which tells the listener you’re talking about yourself. Here は sounds like wa.',
+      prompt: 'Say “I’m Alex” using the frame 私は［name］です. Alex is アレックス (Arekkusu).',
+      answer: alexIntroduction,
+      guidedName: true,
     },
     reading: { japanese: '私{わたし}はアレックスです。　香港{ほんこん}出身{しゅっしん}です。', choices: ['I’m Alex and I’m from Hong Kong.', 'I’m from Japan and I work in Hong Kong.', 'I live in Hong Kong and I’m studying Japanese.'] },
     listening: { japanese: 'どちらの出身{しゅっしん}ですか。', choices: ['Where are you from?', 'What is your name?', 'What kind of work do you do?'] },

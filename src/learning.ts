@@ -10,6 +10,10 @@ export function introducedBy(lesson: Lesson) {
   return [...kanaFor(lesson).map(item => item.id), ...lesson.vocabulary.map(([id]) => id), grammarId(lesson.day)]
 }
 
+// Earlier drafts already introduced the Day 1 sentence frame. Their
+// introductions still count for review; their job-prompt attempts stay distinct.
+export const currentIntroductionId = (id: string) => id === 'grammar-day-001' ? grammarId(1) : id
+
 export const reviewItems = new Map<string, {
   skill: 'kana' | 'vocabulary' | 'grammar'
   prompt: string
@@ -35,7 +39,8 @@ export function reviewState(sessions: Session[]) {
     return item
   }
   for (const session of sessions) {
-    for (const id of session.introduced) {
+    for (const introducedId of session.introduced) {
+      const id = currentIntroductionId(introducedId)
       if (reviewItems.has(id)) getItem(id, session.date)
     }
     for (const check of session.checks) {

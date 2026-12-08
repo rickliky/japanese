@@ -4,11 +4,11 @@ import { blocks, checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels }
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, useAccountSync } from './account.tsx'
-import { checkKinds, draftKey, migrationDrafts } from './draft.ts'
+import { draftKey, migrationDrafts } from './draft.ts'
 import { defaultPreferences, Japanese, PronunciationButton, type Preferences, useJapaneseAudio } from './japanese.tsx'
 import { ProfileForm } from './learner-profile.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
-import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, LessonView, studyPlanLink } from './lesson.tsx'
+import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, lessonSection, LessonView, studyPlanLink } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import { emptyProfile, type LearnerProfile } from './profile.ts'
@@ -31,8 +31,8 @@ function latestContinuation(workspace: Workspace | null, unlockedThrough: number
   for (const { draft } of drafts) {
     const lesson = lessons.find(lesson => lessonId(lesson.day) === draft.session.lessonId && lesson.version === draft.session.lessonVersion)
     if (!lesson || lesson.day > unlockedThrough) continue
-    const { mode, check } = draft.resume
-    return { day: lesson.day, href: lessonPath(lesson, mode, mode === 'check' ? check : undefined) }
+    const { mode, check, activity } = draft.resume
+    return { day: lesson.day, href: lessonPath(lesson, mode, mode === 'check' ? check : activity) }
   }
   return null
 }
@@ -184,7 +184,7 @@ function Reference({ page, preferences, audio, unlockedThrough }: {
   return <>
     <h1>{{ vocabulary: 'Vocabulary flashcards', grammar: 'Grammar practice', conversation: 'Conversation with a partner' }[page]}</h1>
     <p>{{ vocabulary: 'Recall the Japanese first, then open the flashcards in the lesson check.',
-      grammar: 'Start with one pattern at a time and try a new sentence aloud.',
+      grammar: 'Start with a model you can follow aloud. Change one part at a time.',
       conversation: 'Prepare your answer, then share the Japanese-only prompts. Ask for one or two concrete observations.' }[page]}</p>
     <div className="tiles">{lessons.filter(lesson => lesson.day <= unlockedThrough).map(lesson => <section className="panel" key={lesson.day}>
       <p className="eyebrow">Day {lesson.day}</p>
@@ -195,7 +195,9 @@ function Reference({ page, preferences, audio, unlockedThrough }: {
         {' '}<PronunciationButton audio={audio} text={jp} />
       </li>)}</ul>}
       {page === 'conversation' && <><p>{lesson.speaking}</p><FriendSheet lesson={lesson} /></>}
-      <a href={lessonPath(lesson, page === 'conversation' ? 'log' : 'check')}>{page === 'conversation' ? 'Log practice' : 'Open recall checks'}</a>
+      {page === 'grammar' && <a href={lessonPath(lesson, 'study', 'grammar')}>Open grammar practice</a>}
+      {page === 'vocabulary' && <a href={lessonPath(lesson, 'check', 'vocabulary')}>Open vocabulary recall</a>}
+      {page === 'conversation' && <a href={lessonPath(lesson, 'log')}>Log practice</a>}
     </section>)}</div>
   </>
 }
@@ -421,7 +423,6 @@ function App() {
   const [today, setToday] = useState(() => jstDate())
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
-  const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
@@ -474,7 +475,8 @@ function App() {
   }, [account.workspace, resumeHref])
 
   useEffect(() => {
-    if (page === 'lesson' && mode === 'study' && detail && goToActivity(detail)) return
+    const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
+    if (section && goToActivity(section)) return
     if (page === 'progress' && id === 'plan' && ready) {
       const plan = document.getElementById('study-plan')
       plan?.focus({ preventScroll: true })
@@ -516,13 +518,13 @@ function App() {
       write: async (draft, expected) => { await account.change(workspace => changeDraft(workspace, key, draft, expected)) },
       finish: async (session, expected) => { await account.change(workspace => finishDraft(workspace, key, session, expected)) },
     } : undefined
-    content = <LessonView key={`${account.userId ?? 'browser'}:${key}`} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
+    content = <LessonView key={`${account.userId ?? 'browser'}:${key}`} lesson={lesson} revision={revision} preferences={preferences} audio={audio}
       schedule={state.statuses[lesson.day - 1]} savedSessions={savedSessions}
-      reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
+      reviewIds={state.reviews.map(item => item.id)}
       profile={account.workspace?.profile} cloud={cloud} onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
   else if (page === 'lessons') content = <LessonIndex state={state} />
-  else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check')} />
+  else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check', 'kana')} />
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} unlockedThrough={state.unlockedThrough} />
   else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} profile={account.workspace?.profile} />
   else if (page === 'profile') content = account.userId ? <ProfileForm key={account.userId} profile={account.workspace?.profile} save={async (profile, expected) => {

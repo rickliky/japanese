@@ -4,7 +4,7 @@ export const blocks = [
   ['grammar', 'Grammar', 10],
   ['listening', 'Listening & shadowing', 10],
   ['speaking', 'Speaking', 10],
-  ['interview', 'Interview & daily check', 5],
+  ['interview', 'Interview & wrap-up', 5],
 ] as const
 
 export type Activity = typeof blocks[number][0]
