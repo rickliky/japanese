@@ -59,6 +59,21 @@ ul, ol { margin: .35rem 0 1rem; padding-left: 1.45rem; }
 .phrase-grid { gap: .65rem; }
 .phrase, .inset, .retrieval { padding: .8rem; background: #f6f4ee; border-radius: .55rem; margin-block: .4rem; overflow-wrap: anywhere; }
 .phrase-pronunciation { margin-block: .4rem; font-size: .88rem; }
+.phrase-priority { background: #eef4e8; border: 1px solid #c0d3b5; }
+.priority-tag {
+  display: inline-block; padding: .15rem .5rem; border-radius: .35rem;
+  background: #dcebd6; color: #264832; font-size: .78rem; font-weight: 750;
+}
+.study-focus {
+  margin: .9rem 0 1.15rem; padding: .85rem 1rem; border: 1px solid #c2d5ce;
+  border-inline-start: 5px solid #285d4d; border-radius: .55rem; background: #eff6f2;
+}
+.study-focus .eyebrow { display: inline-block; margin-bottom: .45rem; padding: .22rem .5rem; background: #234e40; color: white; border-radius: .3rem; }
+.focus-headline { font-size: clamp(1.12rem, 2.5vw, 1.34rem); line-height: 1.35; margin-bottom: .65rem; color: #173b2b; }
+.study-focus dl { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1rem; margin: 0; }
+.study-focus dt { font-weight: 750; }
+.study-focus dd { margin: .15rem 0 0; }
+.study-focus dl > div:last-child { color: #545c57; }
 .jp { font-size: 1.3rem; line-height: 2.05; }
 rt { font-size: .54em; font-weight: 500; }
 .glyph { font-size: 1.75rem; line-height: 1.2; }
@@ -195,7 +210,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .assessment-list dd { margin: 0; }
 
 @media (max-width: 680px) {
-  .guide-grid, .activity-plan, .assessment-list { grid-template-columns: 1fr; }
+  .guide-grid, .activity-plan, .assessment-list, .study-focus dl { grid-template-columns: 1fr; }
 }
 @media (max-width: 540px) {
   .site-header .muted { font-size: .82rem; }

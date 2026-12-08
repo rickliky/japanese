@@ -7,6 +7,7 @@ import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, ty
 import { introducedBy, kanaFor, lessonResult, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import { errorMessage, recordId } from './storage.ts'
+import { StudyFocus } from './study-focus.tsx'
 import { studyConflict } from './sync.ts'
 import { useStudyDraft, type DraftConnection } from './use-draft.ts'
 
@@ -52,7 +53,7 @@ function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: numb
         {blocks.map(([key, title, minutes], index) => <li key={key}>
           <button type="button" onClick={() => goToActivity(key)}>
             <span className="activity-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-            <span className="activity-copy"><strong>{title}</strong><span>{lesson.guide.actions[key]}</span></span>
+            <span className="activity-copy"><strong>{title}</strong><span>{lesson.guide.expectations[key].focus}</span></span>
             <span className="activity-duration">{minutes} min <span aria-hidden="true">↓</span></span>
           </button>
         </li>)}
@@ -64,7 +65,7 @@ function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: numb
       <ul className="goal-list">
         <li>Recognize at least <strong>{Math.ceil(kana * kanaPassRatio)} of {kana}</strong> new kana and get the reading check right.</li>
         <li>Understand one spoken prompt. A repeat or brief help is fine.</li>
-        <li>{lesson.guide.speakingTarget}</li>
+        <li>{lesson.guide.expectations.speaking.focus}</li>
       </ul>
       <p><strong>Finish the day:</strong> meet all four assessment targets and save {dailyMinutes} minutes of actual practice.</p>
       <a href={lessonPath(lesson, 'check')}>Open daily assessment</a>
@@ -80,14 +81,15 @@ export function goToActivity(activity: string) {
   return true
 }
 
-function ActivitySection({ activity, title, children }: {
-  activity: Activity; title: string; children: ReactNode
+function ActivitySection({ activity, title, lesson, children }: {
+  activity: Activity; title: string; lesson: Lesson; children: ReactNode
 }) {
   const index = blocks.findIndex(([key]) => key === activity)
   const id = `activity-${activity}`
   return <section className="panel study-activity" id={id} tabIndex={-1} aria-labelledby={`${id}-title`}>
     <p className="eyebrow">{String(index + 1).padStart(2, '0')} · {blocks[index][2]} minutes</p>
     <h2 id={`${id}-title`}>{title}</h2>
+    <StudyFocus expectation={lesson.guide.expectations[activity]} />
     {children}
   </section>
 }
@@ -95,14 +97,20 @@ function ActivitySection({ activity, title, children }: {
 function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; reviewIds: string[]; record: (check: Check) => void
 }) {
+  const priority = new Set(lesson.guide.priorityWords)
+  const sortedWords = lesson.vocabulary.slice().sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a)))
   return <>
     <StudyGuide lesson={lesson} reviewCount={reviewIds.length} />
     {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1} aria-labelledby="activity-review-title">
       <h2 id="activity-review-title">Begin with retrieval</h2>
-      <p>Use the first few minutes of the vocabulary block. Try each item before looking at the model.</p>
+      <StudyFocus expectation={{
+        focus: 'Say the answer from memory before you reveal it.',
+        enough: 'Spend the first few minutes of vocabulary time on due items. Mark the ones you needed help with.',
+        later: 'Clearing every due card or getting every answer right before you move on.',
+      }} />
       <ReviewDeck ids={reviewIds} record={record} preferences={preferences} audio={audio} />
     </section>}
-    <ActivitySection activity="kana" title="Kana and reading">
+    <ActivitySection activity="kana" title="Kana and reading" lesson={lesson}>
       <div className="kana-grid">
         {kanaFor(lesson).map(item => <button className="kana-tile" type="button" key={item.id}
           disabled={!audio.canPlay(item.glyph)} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph)}>
@@ -113,19 +121,18 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       <p>{lesson.readingTip}</p>
       <a className="button" href={lessonPath(lesson, 'check', 'kana')} onClick={audio.stop}>Open kana check</a>
     </ActivitySection>
-    <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases">
-      <p>{lesson.guide.actions.vocabulary}</p>
-      <div className="phrase-grid">{lesson.vocabulary.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} audio={audio} />)}</div>
+    <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases" lesson={lesson}>
+      <div className="phrase-grid">{sortedWords.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} audio={audio} priority={priority.has(id)} />)}</div>
       <h3>Put the words together</h3>
       <div className="phrase-grid">{lesson.phrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase} preferences={preferences} audio={audio} />)}</div>
       <a className="button" href={lessonPath(lesson, 'check', 'vocabulary')}>Practise vocabulary recall</a>
     </ActivitySection>
-    <ActivitySection activity="grammar" title={lesson.grammar.title}>
+    <ActivitySection activity="grammar" title={lesson.grammar.title} lesson={lesson}>
       <p>{lesson.grammar.explanation}</p>
       <p><strong>Try it:</strong> {lesson.grammar.prompt}</p>
       <a className="button" href={lessonPath(lesson, 'check', 'grammar')}>Try the grammar exercise</a>
     </ActivitySection>
-    <ActivitySection activity="listening" title="Listening and shadowing">
+    <ActivitySection activity="listening" title="Listening and shadowing" lesson={lesson}>
       <p>Try the audio-only check first. Then come back here: play the model slowly and echo it. When you’re comfortable, play it at natural speed and speak along.</p>
       <a className="button" href={lessonPath(lesson, 'check', 'listening')} onClick={audio.stop}>Open audio-only check</a>
       <AudioButtons audio={audio} text={(lesson.phrases[0] ?? lesson.interviewModel)[0]} />
@@ -134,12 +141,12 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       </details>
       <p className="muted">Use the audio to practise listening and shadowing. Ask a partner for feedback on your own pronunciation.</p>
     </ActivitySection>
-    <ActivitySection activity="speaking" title="Speaking practice">
+    <ActivitySection activity="speaking" title="Speaking practice" lesson={lesson}>
       <p>{lesson.speaking}</p>
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <FriendSheet lesson={lesson} />
     </ActivitySection>
-    <ActivitySection activity="interview" title="Interview practice and wrap-up">
+    <ActivitySection activity="interview" title="Interview practice and wrap-up" lesson={lesson}>
       <InterviewPrompt lesson={lesson} preferences={preferences} audio={audio} />
       <p>Do the reading check, then log actual time and how much help you needed.</p>
       <div className="actions">
@@ -208,7 +215,8 @@ function EvidenceForm({ lesson, record }: { lesson: Lesson; record: (check: Chec
 
   return <fieldset>
     <legend>Record an oral or interview check</legend>
-    <p>Only add a score after an observed or self-reported attempt. Use the notes for prompts, hesitation, assistance and corrections.</p>
+    {skill !== 'pronunciation' && <StudyFocus expectation={lesson.guide.expectations[skill]} />}
+    <p>Only add a score after an attempt. {skill === 'speaking' && 'Choose 2 if you managed part of the task or needed a little help; choose 3 if you did it on your own.'} Use the notes for specific feedback.</p>
     <div className="form-grid">
       <label>Skill
         <select value={skill} onChange={event => {
@@ -357,7 +365,7 @@ function DailyResults({ lesson, assessment, hasDraft }: { lesson: Lesson; assess
     kana: `${Math.ceil(kanaTotal * kanaPassRatio)} of ${kanaTotal} taught kana${bestKana === null ? '' : ` · best complete score ${bestKana}/${kanaTotal}`}`,
     reading: 'Correctly answer the lesson’s reading check.',
     listening: 'Understand the spoken prompt. A repeat is allowed.',
-    speaking: `${lesson.guide.speakingTarget} Record a result of ${supportedPassScore}/4 or higher in Session log.`,
+    speaking: `${lesson.guide.expectations.speaking.focus} Record a result of ${supportedPassScore}/4 or higher in Session log.`,
   }
   return <section className="panel assessment-results" aria-labelledby="assessment-results-title">
     <p className="eyebrow">Daily assessment</p>

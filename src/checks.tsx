@@ -5,6 +5,7 @@ import { checkKinds, kanaSets, type CheckKind, type KanaRun, type KanaSet } from
 import { kanaFor, quizId, reviewItems, shuffled } from './learning.ts'
 import { AudioButtons, Japanese, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import type { Assistance, Check } from './progress.ts'
+import { StudyFocus } from './study-focus.tsx'
 
 type Kana = typeof kanaRows[number]['hiragana'][number]
 type RecordCheck = (check: Check) => void
@@ -158,19 +159,26 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, 
   const [selected, chooseSet] = useState<KanaSet>(kanaSets[0])
   const set = run?.set ?? selected
   const items = set === kanaSets[0] ? kanaFor(lesson) : kanaItems.filter(item => item.script === (set === kanaSets[1] ? 'hiragana' : 'katakana'))
-  const vocabulary = lesson.vocabulary.map(([id]) => id)
+  const priority = new Set(lesson.guide.priorityWords)
+  const words = [...lesson.guide.priorityWords, ...lesson.vocabulary.flatMap(([id]) => priority.has(id) ? [] : [id])]
   const [vocabularyIndex, setVocabularyIndex] = useState(() => {
-    const next = vocabulary.findIndex(id => !recorded.some(check => check.itemId === id && check.skill === 'vocabulary'))
-    return next < 0 ? vocabulary.length : next
+    const next = words.findIndex(id => !recorded.some(check => check.itemId === id && check.skill === 'vocabulary'))
+    return next < 0 ? words.length : next
   })
+  const word = words[vocabularyIndex]
 
   return <section className="panel">
     <h2>Daily check</h2>
-    <p>Try each prompt once before revealing a model. You can skip a check and keep the result unassessed. Log oral and interview evidence separately below.</p>
+    <p>Kana, reading, listening and speaking count toward finishing the day. Vocabulary and grammar are recall practice. Record speaking in the session log.</p>
     <nav className="actions" aria-label="Check type">
       {checkKinds.map(name => <a key={name} className="button capitalize" href={linkTo(name)} aria-current={kind === name ? 'page' : undefined} onClick={audio.stop}>{name}</a>)}
     </nav>
     <h3 className="capitalize-first">{kind} check</h3>
+    <StudyFocus expectation={kind === 'kana' && set !== kanaSets[0] ? {
+      focus: 'Practise the full kana set at your own pace.',
+      enough: 'Try the shapes you know. Switch to “Taught in this lesson” for today’s five-kana check.',
+      later: 'Getting the entire alphabet right today.',
+    } : lesson.guide.expectations[kind]} />
     {kind === 'kana' && <>
       <label>Kana set
         <select value={set} onChange={event => { chooseSet(event.target.value as KanaSet); changeKana(null) }}>
@@ -182,8 +190,11 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, 
     {(kind === 'reading' || kind === 'listening') &&
       <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record}
         previous={recorded.findLast(check => check.itemId === quizId(lesson, kind) && check.source === 'browser-quiz')} />}
-    {kind === 'vocabulary' && (vocabulary[vocabularyIndex]
-      ? <RetrievalCard key={vocabulary[vocabularyIndex]} id={vocabulary[vocabularyIndex]} preferences={preferences} audio={audio} record={record} onDone={() => { audio.stop(); setVocabularyIndex(vocabularyIndex + 1) }} />
+    {kind === 'vocabulary' && (word
+      ? <>
+        <span className="priority-tag">{priority.has(word) ? 'Focus word' : 'Extra practice'}</span>
+        <RetrievalCard key={word} id={word} preferences={preferences} audio={audio} record={record} onDone={() => { audio.stop(); setVocabularyIndex(vocabularyIndex + 1) }} />
+      </>
       : <><p>Vocabulary check finished. Save the session to keep your attempts.</p><button type="button" onClick={() => setVocabularyIndex(0)}>Retake vocabulary check</button></>)}
     {kind === 'grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} audio={audio} record={record} transfer />}
   </section>

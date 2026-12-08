@@ -3,6 +3,7 @@ import type { Activity } from './curriculum.ts'
 export type Phrase = readonly [japanese: string, romaji: string, english: string, cantonese: string]
 type Word = readonly [id: string, ...Phrase]
 type Question = { japanese: string; choices: readonly [correct: string, ...distractors: string[]] }
+export type StudyExpectation = { focus: string; enough: string; later: string }
 
 export type Lesson = {
   day: number
@@ -13,8 +14,8 @@ export type Lesson = {
     summary: string
     memoryTitle: string
     memoryTip: string
-    actions: Record<Activity, string>
-    speakingTarget: string
+    expectations: Record<Activity | 'reading', StudyExpectation>
+    priorityWords: string[]
   }
   kanaRows: number[]
   readingTip: string
@@ -53,15 +54,16 @@ export const lessons: Lesson[] = [
       summary: 'Learn the five hiragana vowels and give a two-part introduction: your name and where you’re from.',
       memoryTitle: 'Use familiar kanji as meaning cues',
       memoryTip: 'You may already know what 出身 means. Learn its Japanese sound, しゅっしん. Say it from the meaning, check the reading, then try again after two other cards. Keep furigana on; try with romaji off after the first pass.',
-      actions: {
-        kana: 'Hear and say あ い う え お. Then identify the sounds in random order.',
-        vocabulary: 'Start with name, Hong Kong and origin. Say the Japanese before revealing the model.',
-        grammar: 'Use the polite は … です pattern. Swap in another name or noun.',
-        listening: 'Try one audio-only question, then echo a short greeting.',
-        speaking: 'Give your name and origin, first with the model and then without it.',
-        interview: 'Give a short introduction, do the reading check, and save your session.',
+      expectations: {
+        kana: { focus: 'See あ・い・う・え・お and say their sounds.', enough: 'Get 4 of 5 right in random order with romaji hidden or covered during practice. Then try あい and うえ aloud.', later: 'Writing the characters from memory or learning the rest of the alphabet.' },
+        vocabulary: { focus: 'Recall the Japanese sounds for name, Hong Kong, and origin.', enough: 'From the meaning, say each of the three focus words once before revealing it. Retry the ones you missed.', later: 'Writing the kanji or recalling all five words perfectly.' },
+        grammar: { focus: 'Put a name into the pattern: 私は［name］です.', enough: 'Say a sentence with your name and another with a different name. Say は as wa in this pattern.', later: 'Memorizing grammar terminology or every use of は.' },
+        listening: { focus: 'Understand the gist of one spoken introduction question.', enough: 'Choose the meaning by ear before seeing the text. A replay is fine; one key word may be enough. Then echo a short bit of the model.', later: 'Writing it in kana, catching every syllable, or copying the pitch perfectly.' },
+        speaking: { focus: 'Give your name and where you’re from.', enough: 'Say two short answers. Try without reading; a brief prompt or a pause is fine. Record how much help you used.', later: 'Giving a polished speech or answering the optional question about where you live.' },
+        interview: { focus: 'Practise a short, truthful self-introduction.', enough: 'Say your name and origin once aloud. Add a greeting or closing if ready, then do the reading check and log your time.', later: 'Memorizing the full model or sounding fluent.' },
+        reading: { focus: 'Read for meaning: identify the name and place of origin.', enough: 'Choose the meaning that matches both. Furigana is fine.', later: 'Reading aloud fluently or writing the sentence from memory.' },
       },
-      speakingTarget: 'Say your name and where you’re from. A brief prompt or a pause is fine.',
+      priorityWords: ['namae', 'honkon', 'shusshin'],
     },
     kanaRows: [0],
     readingTip: 'Say each vowel once. Then read あい and うえ without looking at the Latin letters. Keep each sound short and clear; う is less rounded than English “oo”.',
@@ -86,7 +88,7 @@ export const lessons: Lesson[] = [
     },
     reading: { japanese: '私{わたし}はアレックスです。　香港{ほんこん}出身{しゅっしん}です。', choices: ['I’m Alex and I’m from Hong Kong.', 'I’m from Japan and I work in Hong Kong.', 'I live in Hong Kong and I’m studying Japanese.'] },
     listening: { japanese: 'どちらの出身{しゅっしん}ですか。', choices: ['Where are you from?', 'What is your name?', 'What kind of work do you do?'] },
-    speaking: 'Say your name and origin. Put the two sentences together with はじめまして and よろしくお願いします. If ready, swap in an unfamiliar name or place. Take turns answering the two questions without reading. Preview only: 横浜に住んでいます (I live in Yokohama); the pattern is covered tomorrow.',
+    speaking: 'Answer the two questions in either order. If you’re comfortable, add はじめまして at the start and よろしくお願いします at the end. The question about where you live is a Day 2 preview.',
     friendTopic: '名前と出身',
     friendQuestions: ['お名前は何ですか？', 'どちらの出身ですか？', 'どこに住んでいますか？（余裕があれば）'],
     interviewId: 'intro',
@@ -99,15 +101,16 @@ export const lessons: Lesson[] = [
       summary: 'Add the K row and learn to answer two everyday questions: where you live and where you work.',
       memoryTitle: 'One Cantonese 喺, two Japanese patterns',
       memoryTip: 'Practise に住んでいます for where you live and で働いています for where you work. Say each with a real place, then swap in a different one. Keep each particle attached to its verb as you practise.',
-      actions: {
-        kana: 'Recall Day 1 vowels, learn か き く け こ, and sound out いけ and こえ.',
-        vocabulary: 'Review due cards, then recall place and work words before revealing the model.',
-        grammar: 'Practise the two place patterns. Use the same city in both to hear the difference.',
-        listening: 'Listen for the difference between the two verbs before looking at the text.',
-        speaking: 'Ask your partner to mix up the live and work questions, then answer each.',
-        interview: 'Give one true sentence about your work, do the reading check, and save.',
+      expectations: {
+        kana: { focus: 'See か・き・く・け・こ and say their sounds.', enough: 'Get 4 of 5 new kana right in random order. Refresh the vowels and try sounding out いけ or こえ.', later: 'Writing kana from memory or reading long words quickly.' },
+        vocabulary: { focus: 'Recall the Japanese sounds for Yokohama, Tokyo, and work.', enough: 'Say each of the three focus words from its meaning. Then use one place in a short sentence.', later: 'Writing the kanji or memorizing every new word.' },
+        grammar: { focus: 'Keep the particle attached to its verb: に住んでいます and で働いています.', enough: 'Use the same city in a “live” sentence and a “work” sentence. Say each with the matching particle.', later: 'Learning all uses of に and で or conjugating the verbs yourself.' },
+        listening: { focus: 'Work out whether the speaker is asking about living or working.', enough: 'Listen without text and choose the meaning. Listen for the verb; a replay is fine. Try echoing one short phrase afterward.', later: 'Transcribing the question or understanding every word on the first listen.' },
+        speaking: { focus: 'Answer where you live and where you work.', enough: 'Say one short answer for each question. Have someone mix them up, or mix the prompts yourself. A brief cue is fine.', later: 'Giving your full address or explaining your job responsibilities.' },
+        interview: { focus: 'Give one true fact about your work.', enough: 'Say one short sentence with a real detail. Do the reading check and save your actual minutes.', later: 'Memorizing the example job or a long career introduction.' },
+        reading: { focus: 'Use the place and the verb to work out what the sentence says.', enough: 'Choose the matching meaning, using furigana if needed.', later: 'Reading all the kanji without help or translating word for word.' },
       },
-      speakingTarget: 'Give one answer about where you live and one about where you work. Use the particle that goes with each verb.',
+      priorityWords: ['yokohama', 'tokyo', 'shigoto'],
     },
     kanaRows: [1],
     readingTip: 'Spend 3 minutes on yesterday’s vowels, 7 on か き く け こ, and 5 on short words and the kana check. Try いけ (pond), こえ (voice) and かお (face). Sound out each kana before checking the meaning.',
@@ -143,15 +146,16 @@ export const lessons: Lesson[] = [
       summary: 'Add the S row and build short sentences about people using の (“my”) and も (“also”).',
       memoryTitle: 'Use 嘅 and 都 as quick prompts',
       memoryTip: 'Try 私の家族 from 我嘅屋企人 and も from the idea of 都. Change the person and say a new sentence before looking at the model. The substitutions show whether you remember the pattern.',
-      actions: {
-        kana: 'Mix the first two rows, add さ し す せ そ, and read すし, いす and かさ.',
-        vocabulary: 'Review due cards. For the new people words, recall their Japanese readings aloud.',
-        grammar: 'Use の to connect two nouns and も to add another person to the same description.',
-        listening: 'Try the audio-only check. Then listen for the familiar noun and the particle.',
-        speaking: 'Describe an imaginary person and answer one Day 2 question from memory.',
-        interview: 'Give one short reason for learning Japanese, do the reading check, and save.',
+      expectations: {
+        kana: { focus: 'See さ・し・す・せ・そ and say their sounds. Remember し is shi.', enough: 'Get 4 of 5 new kana right in random order. Try one short word, such as すし or かさ.', later: 'Reading every kana instantly or writing the whole row from memory.' },
+        vocabulary: { focus: 'Recall the Japanese sounds for family, friend, and student.', enough: 'Say the three focus words from their meanings. Use one in a short phrase.', later: 'Memorizing all the Japanese words for relatives or writing their kanji.' },
+        grammar: { focus: 'Use の to connect nouns and も for “also.”', enough: 'Say one “my …” phrase with の and one “also” sentence with も. Change the person to make it your own.', later: 'Learning every use of の or all the polite terms for family.' },
+        listening: { focus: 'Pick out the familiar person word and get the meaning.', enough: 'Choose the meaning before seeing the text. A replay is fine. Then echo a short part of the model.', later: 'Writing down the sentence or catching every sound.' },
+        speaking: { focus: 'Use の and も to describe people.', enough: 'Say one phrase with の and one sentence with も. Try a Day 2 answer again if you have time.', later: 'Sharing real family details or giving a full family introduction.' },
+        interview: { focus: 'Give one short, honest reason for learning Japanese.', enough: 'Say one reason aloud, using the model as a cue if needed. Then do the reading check and save.', later: 'Learning the full grammar of から or memorizing a longer interview answer.' },
+        reading: { focus: 'Look for who is being described and what も adds.', enough: 'Choose the matching meaning. Furigana is fine.', later: 'Writing the sentence or translating each word separately.' },
       },
-      speakingTarget: 'Say one phrase with の and one sentence with も. Then try a Day 2 answer without the model.',
+      priorityWords: ['kazoku', 'tomodachi', 'gakusei'],
     },
     kanaRows: [2],
     readingTip: 'Spend 3 minutes mixing vowels and K-row kana, 7 on さ し す せ そ, and 5 on short words and the kana check. Notice し is shi. Read すし (sushi), いす (chair) and かさ (umbrella).',
@@ -174,7 +178,7 @@ export const lessons: Lesson[] = [
     },
     reading: { japanese: '兄{あに}も学生{がくせい}です。', choices: ['My older brother is a student too.', 'My friend is a student.', 'This is my older sister.'] },
     listening: { japanese: '私{わたし}の友達{ともだち}です。', choices: ['This is my friend.', 'I’m a student too.', 'This is my family.'] },
-    speaking: 'Introduce an imaginary person with 私の友達です. Make two imaginary people students: say the first sentence with は and the second with も. Then answer one Day 2 question about where you live without the model.',
+    speaking: 'Introduce an imaginary person with 私の友達です. Make two imaginary people students: say the first sentence with は and the second with も. If you have time, answer a question about where you live without the model.',
     friendTopic: '家族や友達の紹介（架空の設定でも可）',
     friendQuestions: ['この人は誰ですか？', 'お兄さんも学生ですか？', 'ご家族はどこに住んでいますか？（余裕があれば）'],
     interviewId: 'why',

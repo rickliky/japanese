@@ -16,8 +16,11 @@ export function Japanese({ text, furigana = true }: { text: string; furigana?: b
   return <span lang="ja">{parts}{text.slice(cursor)}</span>
 }
 
-export function PhraseView({ phrase: [jp, romaji, english, cantonese], preferences, audio }: { phrase: Phrase; preferences: Preferences; audio?: Audio }) {
-  return <div className="phrase">
+export function PhraseView({ phrase: [jp, romaji, english, cantonese], preferences, audio, priority = false }: {
+  phrase: Phrase; preferences: Preferences; audio?: Audio; priority?: boolean
+}) {
+  return <div className={`phrase${priority ? ' phrase-priority' : ''}`}>
+    {priority && <span className="priority-tag">Focus word</span>}
     <div className="jp"><Japanese text={jp} furigana={preferences.furigana} /></div>
     {preferences.romaji && <div className="muted">{romaji}</div>}
     {preferences.english && <div>{english}</div>}
