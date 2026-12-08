@@ -1,0 +1,29 @@
+{
+  "name": "nihongo-study",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "npm run check && node --test tests/*.test.ts",
+    "test:browser": "npm run build && playwright test",
+    "build": "node scripts/build.mjs",
+    "preview": "vite preview",
+    "progress": "node scripts/progress.ts"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "plans", "sessions"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "plans": { "type": "array", "items": { "$ref": "#/definitions/plan" } },
+    "sessions": { "type": "array", "items": { "$ref": "#/definitions/session" } }
+  },
+  "definitions": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$" },
+    "nullableDate": { "anyOf": [{ "$ref": "#/definitions/date" }, { "type": "null" }] },
+    "revision": { "anyOf": [{ "$ref": "#/definitions/id" }, { "type": "null" }] },
+    "note": { "type": "string", "maxLength": 2000 },
+    "minutes": { "type": "integer", "minimum": 0, "maximum": 1440 },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "replaces", "createdAt", "startDate", "interviewDate"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "replaces": { "$ref": "#/definitions/revision" },
+        "createdAt": { "$ref": "#/definitions/timestamp" },
+        "startDate": { "$ref": "#/definitions/nullableDate" },
+        "interviewDate": { "$ref": "#/definitions/nullableDate" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "skill", "mode", "assistance", "source"],
+      "oneOf": [{ "required": ["correct"] }, { "required": ["score"] }],
+      "properties": {
+        "itemId": { "$ref": "#/definitions/id" },
+        "skill": { "enum": ["kana", "vocabulary", "grammar", "reading", "listening", "speaking", "pronunciation", "interview"] },
+        "mode": { "enum": ["recognition", "recall", "application"] },
+        "assistance": { "enum": ["none", "some", "substantial", "revealed"] },
+        "source": { "enum": ["browser-quiz", "self-report", "native-feedback", "assessable-audio", "ai-text"] },
+        "correct": { "type": "boolean" },
+        "score": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "response": { "type": "string", "maxLength": 300 },
+        "plays": { "type": "integer", "minimum": 1 },
+        "furigana": { "type": "boolean" },
+        "notes": { "$ref": "#/definitions/note" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "replaces", "createdAt", "date", "lessonId", "lessonVersion", "rubricVersion", "minutes", "introduced", "checks", "notes", "interviewPractice", "introSeconds", "conversation"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "replaces": { "$ref": "#/definitions/revision" },
+        "createdAt": { "$ref": "#/definitions/timestamp" },
+        "date": { "$ref": "#/definitions/date" },
+        "lessonId": { "type": "string", "pattern": "^day-\\d{3}$" },
+        "lessonVersion": { "type": "integer", "minimum": 1 },
+        "rubricVersion": { "const": 1 },
+        "minutes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kana", "vocabulary", "grammar", "listening", "speaking", "interview"],
+          "properties": {
+            "kana": { "$ref": "#/definitions/minutes" },
+            "vocabulary": { "$ref": "#/definitions/minutes" },
+            "grammar": { "$ref": "#/definitions/minutes" },
+            "listening": { "$ref": "#/definitions/minutes" },
+            "speaking": { "$ref": "#/definitions/minutes" },
+            "interview": { "$ref": "#/definitions/minutes" }
+          }
+        },
+        "introduced": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+        "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
+        "notes": { "$ref": "#/definitions/note" },
+        "interviewPractice": { "anyOf": [{ "$ref": "#/definitions/id" }, { "type": "null" }] },
+        "introSeconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 3600 },
+        "conversation": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["partner", "minutes", "assistance", "feedback"],
+          "properties": {
+            "partner": { "enum": ["native", "ai", "self"] },
+            "minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
+            "assistance": { "enum": ["none", "some", "substantial"] },
+            "feedback": { "$ref": "#/definitions/note" }
+          }
+        }
+      }
+    }
+  }
+}

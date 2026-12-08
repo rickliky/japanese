@@ -1,0 +1,60 @@
+# Nihongo Study
+
+A static Japanese study portal for an absolute beginner. It includes three 60-minute lessons, a 12-week roadmap, and Japanese-only practice sheets for conversation partners. Day 1 covers names and origin, Day 2 covers where you live and work, and Day 3 covers family and personal information. The initial state has no start date, study records or assessed skills.
+
+## Start locally
+
+Use Node.js 24 and npm:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. On Windows PowerShell, `npm.cmd` works if script execution blocks `npm.ps1`. The default development server is local to this computer.
+
+1. Open **Start Day 1**. Use furigana and optional romaji, and try the kana and speaking exercises aloud.
+2. Open **Daily check** for the randomized kana checks, reading, audio-only listening, vocabulary recall and grammar transfer. On a device without a Japanese voice, use a partner and log listening evidence manually. Browser speech does not assess pronunciation.
+3. In **Session log**, record actual minutes, any oral checks, and corrections. Friend practice counts within speaking time. Save the session before exporting it.
+4. Open **Progress** to confirm the actual study start if known, see evidence and checkpoint comparisons, or transfer progress. Review due items in the next lesson.
+
+The dashboard suggests progressing once the taught kana check reaches 80%, reading has a correct attempt, and listening and speaking have evidence. A score of 2 or higher on the oral rubric is enough to show partial or supported evidence. All three lessons are available regardless of the suggestion. Pronunciation remains unassessed unless native feedback or reviewed audio is logged.
+
+## Private progress transfer
+
+- **Draft:** Auto-saved in this browser for the chosen lesson. A draft is separate from saved progress and is excluded from exports. If tabs conflict, keep the currently stored draft and copy out any notes you still need before reloading.
+- **Saved:** The browser stores validated sessions locally. Use **Correct this session** to supersede a saved record without erasing the old one. Historical versions still import even when the portal no longer has that lesson version.
+- **Exported:** This produces a JSON download. There is no automatic sync. To move between browsers or devices, import the JSON on the other device. Start on the second device by importing the existing plan, rather than creating an independent one. A duplicate import changes no totals. Divergent revisions and conflicting IDs are rejected without a partial merge.
+- **Canonical:** Keep records in an approved private store, never in the public repository or Pages artifact. On this machine the default store is the ignored `private/` directory. To share canonical state with a teacher or another device, use an independently verified private repository and authorized commit/pull, or transfer the validated export directly.
+
+```sh
+npm run progress -- import "/path/to/nihongo-progress-YYYY-MM-DD.json"
+npm run progress -- report
+npm run progress -- state
+```
+
+`import` appends valid records to `private/progress.json` and derives `private/current-state.json`. `report` reads the canonical records and prints a short teacher summary; `state` regenerates the machine-readable summary. Set `--as-of YYYY-MM-DD` for a deterministic JST cutoff, or `--store "/path/to/verified-private-store"` for a separate local private repository. Review its remote and visibility before committing, and commit the canonical `progress.json`; generated summaries can be refreshed from it. Import the canonical JSON in the portal when switching devices. The CLI cannot read a browser draft, and the browser cannot verify a canonical commit.
+
+Check `current-state.json` and the relevant raw sessions before adapting the next lesson. Use `report` with the recorded checks to identify strengths, evidence gaps, and review priorities. The roadmap reserves every seventh day for review and assessment as more lessons are added.
+
+## Content and implementation
+
+- `content/lessons.ts`: versioned lesson plans and generic interview prompts. Japanese readings are stored as `漢字{かな}` and rendered as React text and HTML ruby. IDs identify taught items; retain them when editing an existing item and bump the lesson version if changing an assessed prompt or answer.
+- `content/kana.ts` and `content/curriculum.ts`: modern kana reference, roadmap, checkpoint targets and rubric anchors.
+- `schemas/progress-v1.json`: versioned transfer structure. `src/progress.ts` also checks semantic constraints and conflict rules. `src/learning.ts` derives minutes, assessments, next lesson and review state from active revisions. Historical times use ISO UTC timestamps; study days and scheduling use JST.
+- The default schedule is 1, 3, 6, 13, 29 and 59 days from introduction when reviews land on time. Independent review on or after a due date advances the next interval; an unsuccessful or assisted retrieval brings it back the next day. Same-day attempts cannot advance more than one interval. A passing review is evidence about that item, not a proficiency score. Vocabulary and grammar mastery require independent application on distinct dates and delayed evidence of transfer.
+
+## Verify and publish
+
+```sh
+npm test
+npm run build
+npx playwright install chromium webkit
+npm run test:browser
+```
+
+The browser tests use the production artifact under `/japanese/` and a simulated Japanese voice for the playback-dependent check. Actual pronunciation and system voices on a physical phone need a device check.
+
+The production build copies allowlisted site files into an isolated staging directory, checks the module graph, and emits only `dist/index.html` and hashed JavaScript/CSS. It checks relative asset paths, rejects source maps and common credential markers, and never copies the workspace handover, private store, browser exports, or notes. Git ignores the original handover and local records. Review staged changes before making any public commit; the Pages artifact boundary does not protect files you commit to a public source repository.
+
+Once publishing the generic site is approved, push the reviewed public files, set **Settings → Pages → Source → GitHub Actions**, and manually run **Deploy public lessons to Pages** from `main`. Check the reported URL and reload a lesson deep link. GitHub Pages does not make this portal private, and this workflow does not change source visibility. For a fully private portal, keep it local until authenticated hosting is approved and verified.

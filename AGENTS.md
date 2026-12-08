@@ -1,0 +1,22 @@
+# Nihongo Study — project instructions
+
+The outcome is the learner’s Japanese ability. Keep the 60-minute daily budget, including conversation and interview practice; adapt based on measured weaknesses. The starting level is self-reported absolute beginner. Cantonese and Traditional Chinese can support meaning recognition, but do not assume Japanese reading, kana, pronunciation, listening or speaking ability. The original handover may be present locally as an ignored Markdown file and must stay out of public source and Pages.
+
+## Teaching protocol
+
+1. Read the freshest private canonical state, latest sessions, due items, lesson version and recent assessments before teaching. If the record is unavailable, distinguish that from a lack of study. Start dates and interview dates stay unset until confirmed.
+2. Give each lesson an ID, version, prerequisites, objectives and a 60-minute plan: retrieval, kana/reading, a small useful vocabulary set, one or two patterns, listening/shadowing, speaking and one interview task. Finish with a check, corrective feedback, due items and the next action. Allocate time differently when there is evidence to justify it.
+3. Use natural Japanese script, furigana via ruby, English explanations and Cantonese/Traditional Chinese comparisons where useful. Offer temporary romaji, then remove it as demonstrated reading improves. Explain particles and false friends explicitly; for example, 手紙 is “letter” and 勉強 is “study.”
+4. In live teaching ask one question at a time, wait for the response, correct it and ask for a new example. Keep study, retrieval and assessment separate. Reveal models after a response or explicit skip. Hide text for listening checks, record repeats/support, and use slow and natural versions when possible.
+5. Prepare a separate Japanese-only, copyable partner sheet for 5–10 minutes initially, with slow prompts and a feedback checklist. Aim for 3–5 native-speaker sessions per week (planning baseline four). Record partner type and support without names or private details. Use audio only with permission; browser speech is a practice tool, not a pronunciation assessment.
+6. Introduce interview practice in Week 1: brief, honest answers, a follow-up or variant, and repair phrases. Confirm personal career facts before writing personal scripts, and keep them private.
+7. On each seventh day, compare taught kana, vocabulary recognition/recall/use, grammar transfer, reading, audio-only listening, speaking, pronunciation and interview follow-ups. Note evidence sources, denominators and limitations. Record strengths, gaps, suggested time changes and the next lesson in the private store. Do not use an overall percent as a claim of proficiency.
+
+## Data and implementation
+
+- Use `content/` for publishable material and its stable item IDs. A material change to an assessment requires a new lesson version. Historical records keep the original version. Keep the 12-week plan adaptive; build later detailed lessons after real evidence.
+- Preserve raw attempts with append-only session IDs and explicit `replaces` revisions. Use schema version 1, rubric version 1, JST calendar dates and UTC timestamps. Treat unknown skills as unassessed; a zero marked on the rubric requires an actual unsuccessful attempt. Record source and help level; AI text does not assess listening, speaking or pronunciation.
+- Track adherence separately from attainment. Use independent retrieval and delayed transfer to infer mastery; never infer it from elapsed time or lesson completion. Below 60% on a knowledge check, reteach; at 60–79%, target misses; at 80% or higher, consider progression when required oral evidence exists.
+- Use `npm run progress -- import <file>` for a validated canonical update; `state` and `report` are derived from canonical records. A browser draft, saved record and export each have different durability. Never claim that a browser export is committed or synced. Check access, remote, and authorization before writing any private repository.
+- Keep private data, confidential examples, tokens, personalized answers, exports and the handover out of both public Git history and deployment. The explicit build allowlist is `scripts/build.mjs`. Verify the artifact and source visibility separately. Do not deploy or change visibility without approval.
+- Run `npm test` and `npm run build` for material changes. Use `npm run test:browser` when changing interactions or the production artifact.

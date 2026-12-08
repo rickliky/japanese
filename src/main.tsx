@@ -1,0 +1,414 @@
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { checkpoints, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
+import { kanaRows } from '../content/kana.ts'
+import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
+import { defaultPreferences, Japanese, type Preferences, useJapaneseAudio } from './japanese.tsx'
+import { deriveState } from './learning.ts'
+import { FriendSheet, InterviewPrompt, lessonPath, LessonView } from './lesson.tsx'
+import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
+import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
+import './style.css'
+
+const navigation = [
+  ['home', 'Home'], ['lessons', 'Lessons'], ['kana', 'Kana'], ['vocabulary', 'Vocabulary'],
+  ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'],
+] as const
+type State = ReturnType<typeof deriveState>
+type Audio = ReturnType<typeof useJapaneseAudio>
+const lastLesson = lessons[lessons.length - 1]
+
+function storedPreferences(): Preferences {
+  try {
+    const saved = JSON.parse(localStorage.getItem('nihongo-display') ?? '{}')
+    return Object.fromEntries(Object.entries(defaultPreferences)
+      .map(([key, fallback]) => [key, typeof saved?.[key] === 'boolean' ? saved[key] : fallback])) as Preferences
+  } catch {
+    return defaultPreferences
+  }
+}
+
+function DisplayOptions({ preferences, onChange, audio }: { preferences: Preferences; onChange: (next: Preferences) => void; audio: Audio }) {
+  const labels = { furigana: 'Furigana', romaji: 'Romaji', english: 'English glosses', cantonese: 'Cantonese glosses' }
+  return <details className="display-options">
+    <summary>Reading & audio settings</summary>
+    <div className="actions">
+      {(Object.keys(labels) as (keyof Preferences)[]).map(key => <label key={key} className="toggle">
+        <input type="checkbox" checked={preferences[key]} onChange={event => onChange({ ...preferences, [key]: event.target.checked })} /> {labels[key]}
+      </label>)}
+    </div>
+    <p className="muted">Use romaji as a temporary aid. Try with it off once you can read the taught kana.</p>
+    {audio.voices.length > 0 && <label>Japanese voice
+      <select value={audio.voice?.voiceURI} onChange={event => audio.selectVoice(event.target.value)}>
+        {audio.voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
+      </select>
+    </label>}
+  </details>
+}
+
+function Home({ state, ready }: { state: State; ready: boolean }) {
+  const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
+  return <>
+    <section className="hero">
+      <div>
+        <p className="eyebrow">12 weeks · 60 minutes a day</p>
+        <h1>Japanese, one day at a time.</h1>
+        <p>Read, listen and speak from your first session. Build toward everyday conversation and a short interview in Japanese.</p>
+        {next ? <a className="button primary" href={lessonPath(next)}>{state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
+          : <a className="button primary" href="#lessons">Open the roadmap</a>}
+      </div>
+      <span className="hero-kana" aria-hidden="true" lang="ja">あ</span>
+    </section>
+    {ready && <>
+      <section className="tiles" aria-label="Study snapshot">
+        <div className="panel"><p className="eyebrow">Next up</p><h2>{next ? `Day ${next.day} · ${next.title}` : 'Review the published lessons'}</h2><p>{state.nextAction}</p></div>
+        <div className="panel"><p className="eyebrow">Actual study</p><h2>{state.studyMinutes} min</h2><p>{state.completedLessons} of {lessons.length} published lessons met the core checks.</p></div>
+        <div className="panel"><p className="eyebrow">Review due</p><h2>{state.reviews.length} items</h2>
+          <p>{state.reviews[0] ? `Oldest due: ${state.reviews[0].due} JST` : 'No due items recorded.'}</p>
+          <a href={lessonPath(next ?? lastLesson)}>Open lesson and reviews</a>
+        </div>
+      </section>
+      <section className="panel">
+        <h2>Your current evidence</h2>
+        <p>{state.plan?.startDate ? `${state.adherenceStatus} for study time. ${state.actualMinutes} of ${state.plannedMinutes} planned minutes since ${state.plan.startDate}.`
+          : 'Start date unset. Confirm it in Progress whenever you’re ready to track adherence.'}</p>
+        <p>Listening: {state.skills.listening ? sourceLabels[state.skills.listening.check.source] : 'Not assessed'} · Speaking: {state.skills.speaking ? sourceLabels[state.skills.speaking.check.source] : 'Not assessed'} · Pronunciation: {state.skills.pronunciation ? sourceLabels[state.skills.pronunciation.check.source] : 'Not assessed'}</p>
+        <a href="#progress">View progress and evidence</a>
+      </section>
+    </>}
+  </>
+}
+
+function LessonIndex({ state }: { state: State }) {
+  return <>
+    <h1>Lessons and roadmap</h1>
+    <p>Days 1–{lastLesson.day} are ready to use. Use your checks and review results to guide later lessons.</p>
+    <div className="tiles">
+      {lessons.map(lesson => <article className="panel" key={lesson.day}>
+        <p className="eyebrow">Day {lesson.day} · 60 min</p>
+        <h2><a href={lessonPath(lesson)}>{lesson.title}</a></h2>
+        <p>{state.statuses[lesson.day - 1].complete ? 'Core checks met' : lesson.objectives[0]}</p>
+      </article>)}
+    </div>
+    <section className="panel">
+      <h2>12-week roadmap</h2>
+      <p>In Months 2–3: 5 min reading, 10 vocabulary, 10 grammar, 10 listening, 15 speaking and 10 interview. Every seventh day is mainly revision and assessment.</p>
+      <ol className="roadmap">{roadmap.map(([reading, conversation, check]) => <li key={reading}>
+        <strong>{conversation}</strong><div>{reading}</div><div className="muted">Evidence: {check}</div>
+      </li>)}</ol>
+      <details><summary>Provisional checkpoint targets</summary>
+        <ul>{checkpoints.map(target => <li key={target.week}>Week {target.week}: {target.week * 7} planned hours; {target.hiragana}/46 hiragana and {target.katakana}/46 katakana; {target.vocabulary} vocabulary items, {target.grammar} patterns introduced; {target.native} native sessions; {target.interview} interview prompts; {target.conversationMinutes} min supported conversation and {target.introSeconds} sec prepared introduction.</li>)}</ul>
+      </details>
+      <p>At six months, revisit independence in familiar interactions and routine messages. At 12 months, reassess broader everyday and workplace communication.</p>
+    </section>
+  </>
+}
+
+function KanaReference({ audio, preferences, checkLink }: { audio: Audio; preferences: Preferences; checkLink: string }) {
+  const [script, setScript] = useState<'hiragana' | 'katakana'>('hiragana')
+  return <>
+    <h1>Kana reference</h1>
+    <p>All 46 modern basic hiragana and 46 katakana. Recognition in isolation is the first step toward reading words.</p>
+    <div className="actions">
+      {(['hiragana', 'katakana'] as const).map(name => <button className="capitalize" key={name} type="button" aria-pressed={script === name} onClick={() => setScript(name)}>{name}</button>)}
+      <a className="button" href={checkLink}>Open kana check</a>
+    </div>
+    <p className="muted">Choose a kana set in the check. は is read wa as a topic particle; を is usually read o as a particle.</p>
+    {!audio.voice && <p className="muted">No Japanese browser voice is available for playback.</p>}
+    <div className="tiles">
+      {kanaRows.map(row => <section className="panel compact" key={row.label}><h2>{row.label}</h2>
+        <div className="kana-grid">{row[script].map(item => <button key={item.id} type="button" className="kana-tile"
+          disabled={!audio.voice} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph, 0.75)}>
+          <span className="glyph" lang="ja">{item.glyph}</span>{preferences.romaji && <span>{item.reading}</span>}
+        </button>)}</div>
+      </section>)}
+    </div>
+  </>
+}
+
+function Reference({ page, preferences }: { page: 'vocabulary' | 'grammar' | 'conversation'; preferences: Preferences }) {
+  return <>
+    <h1>{{ vocabulary: 'Vocabulary flashcards', grammar: 'Grammar practice', conversation: 'Conversation with a partner' }[page]}</h1>
+    <p>{{ vocabulary: 'Recall the Japanese first, then open the flashcards in the lesson check.',
+      grammar: 'Start with one pattern at a time and try a new sentence aloud.',
+      conversation: 'Prepare your answer, then share the Japanese-only prompts. Ask for one or two concrete observations.' }[page]}</p>
+    <div className="tiles">{lessons.map(lesson => <section className="panel" key={lesson.day}>
+      <p className="eyebrow">Day {lesson.day}</p>
+      <h2>{page === 'grammar' ? lesson.grammar.title : lesson.title}</h2>
+      {page === 'grammar' && <p>{lesson.grammar.explanation}</p>}
+      {page === 'vocabulary' && <ul>{lesson.vocabulary.map(([id, jp, romaji, en, zh]) => <li key={id}>
+        <Japanese text={jp} furigana={preferences.furigana} />{preferences.romaji && ` · ${romaji}`}{preferences.english && ` · ${en}`}{preferences.cantonese && <> · <span lang="zh-Hant">{zh}</span></>}
+      </li>)}</ul>}
+      {page === 'conversation' && <><p>{lesson.speaking}</p><FriendSheet lesson={lesson} /></>}
+      <a href={lessonPath(lesson, page === 'conversation' ? 'log' : 'check')}>{page === 'conversation' ? 'Log practice' : 'Open recall checks'}</a>
+    </section>)}</div>
+  </>
+}
+
+function Interview({ preferences }: { preferences: Preferences }) {
+  return <>
+    <h1>Japanese interview practice</h1>
+    <section className="panel">
+      <h2>If the interview is soon</h2>
+      <ol>
+        <li>Practise a truthful 10–15 second introduction (name and origin). Use the Day 1 model below.</li>
+        <li>Rehearse one relevant follow-up and one variant without reading. Give confirmed facts only.</li>
+        <li>Ask for repetition or slower speech. Offer to explain complex work in English when appropriate.</li>
+      </ol>
+      <InterviewPrompt lesson={lessons[0]} preferences={preferences} />
+    </section>
+    <div className="tiles">{Object.values(interviewBank).map(question => <section className="panel" key={question.label}>
+      <h2>{question.label}</h2>
+      <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>
+      {preferences.english && <p>{question.english}</p>}
+    </section>)}</div>
+  </>
+}
+
+function PlanForm({ plan, save }: { plan: Plan | null; save: (plan: Plan) => Promise<void> }) {
+  const [start, setStart] = useState(plan?.startDate ?? '')
+  const [interview, setInterview] = useState(plan?.interviewDate ?? '')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setMessage('')
+    setBusy(true)
+    try {
+      await save({
+        id: recordId('plan'), replaces: plan?.id ?? null,
+        createdAt: new Date(Math.max(Date.now(), plan ? Date.parse(plan.createdAt) + 1 : 0)).toISOString(),
+        startDate: start || null, interviewDate: interview || null,
+      })
+    } catch (error) {
+      setMessage(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form className="stack" onSubmit={submit}>
+    <div className="form-grid">
+      <label>Confirmed study start (JST)<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label>
+      <label>Interview date (optional, JST)<input type="date" value={interview} onChange={event => setInterview(event.target.value)} /></label>
+    </div>
+    <button type="submit" disabled={busy || (start === (plan?.startDate ?? '') && interview === (plan?.interviewDate ?? ''))}>Save plan locally</button>
+    {message && <p role="alert" className="error">{message}</p>}
+  </form>
+}
+
+const checkpointNames = {
+  hiragana: 'Hiragana verified in browser checks', katakana: 'Katakana verified in browser checks',
+  vocabulary: 'Vocabulary introduced or attempted', grammar: 'Grammar introduced or attempted',
+  native: 'Native-speaker sessions logged', interview: 'Interview prompts practised',
+  conversationMinutes: 'Longest supported conversation (min)', introSeconds: 'Longest prepared introduction (sec)',
+}
+
+function ProgressView({ data, state, update }: { data: Progress; state: State; update: (progress: Progress) => Promise<void> }) {
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fingerprint = (value: Progress) => [...value.plans, ...value.sessions].map(record => record.id).join(',')
+  const [exported, setExported] = useState(() => {
+    try { return localStorage.getItem('nihongo-export-version') } catch { return null }
+  })
+  const history = currentRecords(data.sessions).slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+
+  async function exportFile() {
+    setError('')
+    setMessage('')
+    setBusy(true)
+    try {
+      const latest = await readProgress()
+      const url = URL.createObjectURL(new Blob([encodeProgress(latest)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `nihongo-progress-${jstDate()}.json`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setExported(fingerprint(latest))
+      try { localStorage.setItem('nihongo-export-version', fingerprint(latest)) } catch { /* Download still works. */ }
+      setMessage('Export prepared. Put the JSON in your private canonical store when ready.')
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setMessage('')
+    setError('')
+    setBusy(true)
+    try {
+      if (file.size > maxImportBytes) throw new Error('Progress file exceeds 5 MB.')
+      await update(parseProgress(await file.text()))
+      setMessage('Validated and merged into this browser.')
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <h1>Progress and evidence</h1>
+    <div className="tiles">
+      <section className="panel">
+        <h2>Save and transfer</h2>
+        <p>{data.sessions.length || data.plans.length
+          ? exported === fingerprint(data) ? 'Current saved records were exported from this browser.' : 'Saved in this browser. Current records have not been exported here.'
+          : 'No saved records in this browser.'}</p>
+        <p>Drafts are separate. Save a session before exporting it. Export creates a file; there is no automatic sync or visibility into private canonical commits.</p>
+        <div className="actions">
+          <button type="button" className="primary" onClick={exportFile} disabled={busy}>Export progress JSON</button>
+          <label>Import progress JSON<input type="file" accept=".json,application/json" disabled={busy} onChange={importFile} /></label>
+        </div>
+        {message && <p role="status">{message}</p>}
+        {error && <p role="alert" className="error">{error}</p>}
+      </section>
+      <section className="panel">
+        <h2>Study plan</h2>
+        <p>{state.plannedMinutes === null ? 'No confirmed start date.' : `${state.adherenceStatus}: ${state.actualMinutes} actual / ${state.plannedMinutes} planned minutes through ${state.asOf} JST.`}</p>
+        <PlanForm key={state.plan?.id ?? 'baseline'} plan={state.plan} save={plan => update({ ...emptyProgress, plans: [plan] })} />
+      </section>
+    </div>
+    <section className="panel">
+      <h2>Checkpoint comparison</h2>
+      <p>{state.checkpoint ? `Most recent scheduled checkpoint: Week ${state.checkpoint.week}.` : 'No checkpoint has come due. The first comparison is at Week 2.'}
+        {' '}Latest logged evidence: {state.latestEvidenceDate ?? 'none'}.</p>
+      <dl className="metrics">
+        {(Object.keys(checkpointNames) as (keyof typeof checkpointNames)[]).map(key => {
+          const actual = state.baseline[key]
+          const target = state.checkpoint?.[key]
+          const date = state.baselineDates[key]
+          return <div key={key}><dt>{checkpointNames[key]}</dt>
+            <dd>{actual || 'No evidence'}{target !== undefined && ` / target ${target}${actual ? ` (variance ${actual - target})` : ''}`}{date && ` · ${date}`}</dd>
+          </div>
+        })}
+      </dl>
+      <p>Vocabulary: {state.activeVocabulary} with independent recall, {state.masteredVocabulary} with delayed transfer. Grammar: {state.masteredGrammar} with delayed transfer.</p>
+    </section>
+    <section className="panel">
+      <h2>Latest skill evidence</h2>
+      <dl className="metrics">
+        {(Object.keys(skillLabels) as (keyof typeof skillLabels)[]).map(skill => {
+          const evidence = state.skills[skill]
+          return <div key={skill}><dt>{skillLabels[skill]}</dt><dd>{evidence
+            ? `${evidence.check.score === undefined ? evidence.check.correct ? 'Correct item' : 'Missed item' : `${evidence.check.score}/4 · rubric v${evidence.rubricVersion}`} · ${sourceLabels[evidence.check.source]} · ${evidence.date}`
+            : 'Not assessed'}</dd></div>
+        })}
+      </dl>
+      <p>Interview evidence: {state.baseline.introSeconds ? 'Prepared intro timed' : 'Intro duration unassessed'} · {state.independentlyAnswered.length} prompt(s) answered independently · {state.skills.listening ? 'Listening evidence logged' : 'Follow-up listening unassessed'}.</p>
+    </section>
+    <section className="panel">
+      <h2>Study history</h2>
+      {!history.length && <p>No saved sessions.</p>}
+      <ul className="history">{history.map(session => {
+        const lesson = lessons.find(entry => lessonId(entry.day) === session.lessonId && entry.version === session.lessonVersion)
+        const kana = [...new Map(session.checks.filter(check => check.skill === 'kana' && check.correct !== undefined).map(check => [check.itemId, check])).values()]
+        return <li key={session.id}>
+          <strong>{session.date} · {lesson?.title ?? session.lessonId} v{session.lessonVersion}</strong>
+          <div>{totalMinutes(session.minutes)} min · {session.checks.length} attempts{session.replaces && ' · Revised'}</div>
+          {kana.length > 0 && <div>Kana: {kana.filter(check => check.correct).length}/{kana.length} · {kana.filter(check => !check.correct).map(check => check.itemId).join(', ') || 'No misses'}</div>}
+          {session.notes && <p className="preserve">{session.notes}</p>}
+          {lesson && <a href={`#revise/${session.id}`}>Correct this session</a>}
+        </li>
+      })}</ul>
+      {data.sessions.length > history.length && <p>{data.sessions.length - history.length} superseded version(s) retained in exports.</p>}
+    </section>
+  </>
+}
+
+function App() {
+  const [hash, setHash] = useState(window.location.hash.slice(1) || 'home')
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [error, setError] = useState('')
+  const [preferences, setPreferences] = useState(storedPreferences)
+  const audio = useJapaneseAudio()
+  const [page, id, mode] = hash.split('/')
+  const today = jstDate()
+  const state = deriveState(progress ?? emptyProgress, today)
+  const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
+  const lesson = lessons.find(entry => lessonId(entry.day) === (revision?.lessonId ?? id) && (!revision || entry.version === revision.lessonVersion))
+  const selected = lessons.find(entry => lessonId(entry.day) === state.nextLessonId) ?? lastLesson
+
+  useEffect(() => {
+    let alive = true
+    const refresh = () => {
+      // Cancel the effect's previous read before applying a newer one.
+      const read = ++generation
+      void readProgress().then(value => {
+        if (alive && read === generation) { setProgress(value); setError('') }
+      }, cause => {
+        if (alive && read === generation) setError(`Browser progress could not load: ${errorMessage(cause)}`)
+      })
+    }
+    let generation = 0
+    refresh()
+    const navigate = () => {
+      setHash(window.location.hash.slice(1) || 'home')
+      window.scrollTo(0, 0)
+      document.getElementById('main')?.focus({ preventScroll: true })
+    }
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'nihongo-storage-change') refresh()
+    }
+    window.addEventListener('hashchange', navigate)
+    window.addEventListener('storage', sync)
+    window.addEventListener('focus', refresh)
+    return () => {
+      alive = false
+      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  async function apply(incoming: Progress) {
+    const updated = await updateProgress(incoming)
+    setProgress(updated)
+    try { localStorage.setItem('nihongo-storage-change', `${Date.now()}:${Math.random()}`) } catch { /* Other tabs refresh on focus. */ }
+  }
+
+  let content
+  if ((page === 'lesson' || revision) && lesson) {
+    content = <LessonView key={revision?.id ?? id} lesson={lesson} revision={revision} preferences={preferences} audio={audio}
+      reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
+      onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
+  } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
+  else if (page === 'lessons') content = <LessonIndex state={state} />
+  else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check')} />
+  else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} />
+  else if (page === 'interview') content = <Interview preferences={preferences} />
+  else if (page === 'progress') content = progress ? <ProgressView data={progress} state={state} update={apply} /> : <p>Progress is unavailable until browser storage loads.</p>
+  else content = <Home state={state} ready={progress !== null} />
+
+  return <>
+    <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
+    <header>
+      <div className="site-header">
+        <a className="brand" href="#home" onClick={audio.stop}><span lang="ja">日</span> Nihongo Study</a>
+        <span className="muted">{today} JST</span>
+      </div>
+      <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+        aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>
+    </header>
+    <main id="main" tabIndex={-1}>
+      <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
+        setPreferences(next)
+        try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
+      }} />
+      {error && <p role="alert" className="error">{error}</p>}
+      {content}
+    </main>
+    <footer>Japanese study portal · Your progress is stored on this device until you export it.</footer>
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

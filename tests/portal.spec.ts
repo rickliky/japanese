@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test'
+import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+
+test('Pages subpath, reload, ruby and small-screen layout', async ({ page }) => {
+  await page.goto('./#lesson/day-001/study')
+  await expect(page.getByRole('heading', { name: 'Introducing yourself' })).toBeVisible()
+  await expect(page.locator('ruby rt').filter({ hasText: 'わたし' }).first()).toBeVisible()
+  await page.getByText('Reading & audio settings', { exact: true }).click()
+  await page.getByLabel('Furigana', { exact: true }).uncheck()
+  await expect(page.locator('ruby rt')).toHaveCount(0)
+  await page.getByText('Japanese-only partner sheet', { exact: true }).click()
+  await expect(page.getByText('お名前は何ですか？', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Introducing yourself' })).toBeVisible()
+  await expect(page.locator('ruby rt')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Lessons', exact: true }).click()
+  await page.getByRole('link', { name: 'Where you live and work' }).click()
+  await expect(page.getByRole('heading', { name: 'Where you live and work' })).toBeVisible()
+  await page.goto('./#lesson/day-003/check')
+  await expect(page.getByRole('heading', { name: 'Family and personal information' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Daily check' })).toBeVisible()
+  await page.goto('./#lesson/day-004/study')
+  await expect(page.getByRole('heading', { name: 'Lesson unavailable' })).toBeVisible()
+})
+
+test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data intact', async ({ page, browser }, testInfo) => {
+  // Emulate a completed Japanese voice playback. OS voice quality is device-dependent.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
+      constructor(readonly text: string) {}
+    } })
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ lang: 'ja-JP', voiceURI: 'test-voice', name: 'Synthetic test voice' }],
+      addEventListener: () => {}, removeEventListener: () => {}, cancel: () => {},
+      speak: (utterance: SpeechSynthesisUtterance) => { queueMicrotask(() => utterance.onend?.({} as SpeechSynthesisEvent)) },
+    } })
+  })
+  await page.goto('./')
+  await page.getByRole('link', { name: 'Start Day 1' }).click()
+  await page.getByRole('link', { name: 'Daily check', exact: true }).click()
+  await page.getByRole('button', { name: 'Start randomized kana check' }).click()
+  const readings: Record<string, string> = { あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o' }
+  for (let index = 0; index < 5; index++) {
+    const glyph = await page.locator('.quiz-glyph').textContent()
+    await page.getByRole('button', { name: readings[glyph!], exact: true }).click()
+    await page.getByRole('button', { name: index === 4 ? 'See results' : 'Next kana' }).click()
+  }
+  await expect(page.getByRole('heading', { name: '5/5 correct' })).toBeVisible()
+  await page.getByRole('button', { name: 'Reading', exact: true }).click()
+  await page.getByRole('button', { name: 'I’m Alex and I’m from Hong Kong.' }).click()
+  await page.getByRole('button', { name: 'Listening', exact: true }).click()
+  await expect(page.locator('[lang=ja]').filter({ hasText: /出身/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Where are you from?' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Play slow' }).click()
+  await page.getByRole('button', { name: 'Where are you from?' }).click()
+  await expect(page.locator('ruby rt').filter({ hasText: 'しゅっしん' })).toBeVisible()
+  await page.getByRole('link', { name: 'Open session log' }).click()
+  await page.getByLabel('Kana & reading').fill('15')
+  await page.getByLabel('Speaking · plan').fill('10')
+  await page.getByLabel('I studied this lesson’s kana').check()
+  await page.getByLabel('Rubric v1').selectOption('2')
+  await page.getByRole('button', { name: 'Add evidence to draft' }).click()
+  await expect(page.getByText('8 check attempts in this draft')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.reload()
+  await expect(page.getByText('Draft restored on this browser.')).toBeVisible()
+  await expect(page.getByText('25 minutes')).toBeVisible()
+  await expect(page.getByText('8 check attempts in this draft')).toBeVisible()
+  await page.getByRole('button', { name: 'Save study session locally' }).click()
+  await expect(page.getByRole('heading', { name: 'Progress and evidence' })).toBeVisible()
+  await expect(page.getByText('25 min · 8 attempts')).toBeVisible()
+  const downloaded = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export progress JSON' }).click()
+  const download = await downloaded
+  const path = await download.path()
+  const original = await readFile(path)
+  const exported = JSON.parse(original.toString())
+  expect(exported.sessions).toHaveLength(1)
+  expect(exported.sessions[0].checks).toHaveLength(8)
+  const store = testInfo.outputPath('private-test-store')
+  const canonical = spawnSync(process.execPath, [
+    'scripts/progress.ts', 'import', path, '--store', store, '--as-of', exported.sessions[0].date,
+  ], { encoding: 'utf8' })
+  expect(canonical.status, canonical.stderr).toBe(0)
+  const state = JSON.parse(await readFile(`${store}/current-state.json`, 'utf8'))
+  expect(state.studyMinutes).toBe(25)
+  expect(state.nextLessonId).toBe('day-002')
+
+  const fresh = await browser.newPage()
+  try {
+    await fresh.goto('./#progress')
+    const field = fresh.getByLabel('Import progress JSON')
+    const valid = { name: 'progress.json', mimeType: 'application/json', buffer: original }
+    await field.setInputFiles(valid)
+    await expect(fresh.getByText('25 min · 8 attempts')).toHaveCount(1)
+    await field.setInputFiles(valid)
+    await expect(fresh.getByText('25 min · 8 attempts')).toHaveCount(1)
+    exported.sessions[0].notes = 'Synthetic conflict'
+    await field.setInputFiles({ ...valid, buffer: Buffer.from(JSON.stringify(exported)) })
+    await expect(fresh.getByRole('alert')).toContainText('Conflicting session ID')
+    await expect(fresh.getByText('25 min · 8 attempts')).toHaveCount(1)
+    await fresh.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(fresh.getByRole('heading', { name: 'Day 2 · Where you live and work' })).toBeVisible()
+  } finally {
+    await fresh.close()
+  }
+})

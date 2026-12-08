@@ -1,0 +1,141 @@
+export type Phrase = readonly [japanese: string, romaji: string, english: string, cantonese: string]
+type Word = readonly [id: string, ...Phrase]
+type Question = { japanese: string; choices: readonly [correct: string, ...distractors: string[]] }
+
+export type Lesson = {
+  day: number
+  version: number
+  title: string
+  objectives: string[]
+  kanaRows: number[]
+  readingTip: string
+  vocabulary: Word[]
+  phrases: Phrase[]
+  grammar: { title: string; explanation: string; prompt: string; answer: Phrase }
+  reading: Question
+  listening: Question
+  speaking: string
+  friendTopic: string
+  friendQuestions: string[]
+  interviewId: string
+  interviewModel: Phrase
+}
+
+export const lessonId = (day: number) => `day-${String(day).padStart(3, '0')}`
+export const grammarId = (day: number) => `grammar-${lessonId(day)}`
+
+export const interviewBank: Record<string, { label: string; japanese: string; english: string }> = {
+  'intro': { label: 'Introduce yourself', japanese: '自己紹介{じこしょうかい}をお願{ねが}いします。', english: 'Please introduce yourself.' },
+  'work': { label: 'Describe your work', japanese: 'どんな仕事{しごと}をしていますか。', english: 'What kind of work do you do?' },
+  'why': { label: 'Explain your motivation', japanese: 'どうして日本語{にほんご}を勉強{べんきょう}していますか。', english: 'Why are you studying Japanese?' },
+  'daily': { label: 'Describe a routine', japanese: '毎日{まいにち}、何{なに}をしますか。', english: 'What do you do every day?' },
+  'hobbies': { label: 'Talk about a hobby', japanese: '趣味{しゅみ}は何{なん}ですか。', english: 'What are your hobbies?' },
+  'origin': { label: 'Give your origin', japanese: 'どちらの出身{しゅっしん}ですか。', english: 'Where are you from?' },
+  'repeat': { label: 'Ask for repetition', japanese: 'すみません、もう一度{いちど}お願{ねが}いします。', english: 'Sorry, could you say that again?' },
+  'slower': { label: 'Ask for slower speech', japanese: 'もう少{すこ}しゆっくり話{はな}していただけますか。', english: 'Could you speak a little more slowly?' },
+  'english': { label: 'Ask to switch to English', japanese: '英語{えいご}で説明{せつめい}してもよろしいでしょうか。', english: 'May I explain in English?' },
+}
+
+export const lessons: Lesson[] = [
+  {
+    day: 1, version: 1, title: 'Introducing yourself',
+    objectives: ['Recognize and say the five vowel kana.', 'Understand and give your name and origin.', 'Identify one spoken introduction question without reading it.'],
+    kanaRows: [0],
+    readingTip: 'Say each vowel once. Then read あい and うえ without looking at the Latin letters. Keep each sound short and clear; う is less rounded than English “oo”.',
+    vocabulary: [
+      ['watashi', '私{わたし}', 'watashi', 'I / me', '我'],
+      ['honkon', '香港{ほんこん}', 'Honkon', 'Hong Kong', '香港'],
+      ['namae', '名前{なまえ}', 'namae', 'name', '名'],
+      ['shusshin', '出身{しゅっしん}', 'shusshin', 'origin / where someone is from', '出身／來自'],
+      ['nihongo', '日本語{にほんご}', 'nihongo', 'Japanese language', '日文'],
+    ],
+    phrases: [
+      ['はじめまして。', 'Hajimemashite.', 'Nice to meet you.', '初次見面。'],
+      ['私{わたし}はアレックスです。', 'Watashi wa Arekkusu desu.', 'I’m Alex. Substitute your own name.', '我係 Alex。'],
+      ['香港{ほんこん}出身{しゅっしん}です。', 'Honkon shusshin desu.', 'I’m from Hong Kong. Substitute your own origin.', '我來自香港。'],
+      ['よろしくお願{ねが}いします。', 'Yoroshiku onegaishimasu.', 'Pleased to meet you. A polite closing to an introduction.', '請多多指教。'],
+    ],
+    grammar: {
+      title: 'Topic は + information + です',
+      explanation: 'In 私はアレックスです, 私 is the topic, は marks what we are talking about (read it wa here), アレックス is the new information, and です makes the noun sentence polite. Cantonese 我係 Alex puts 係 before the name; Japanese puts です at the end. Omit 私は when it’s already obvious who you mean, as in 香港出身です.',
+      prompt: 'Say “I’m a manager” as a grammar substitution, regardless of your own job.',
+      answer: ['私{わたし}はマネージャーです。', 'Watashi wa manējā desu.', 'I’m a manager.', '我係經理。'],
+    },
+    reading: { japanese: '私{わたし}はアレックスです。　香港{ほんこん}出身{しゅっしん}です。', choices: ['I’m Alex and I’m from Hong Kong.', 'I’m from Japan and I work in Hong Kong.', 'I live in Hong Kong and I’m studying Japanese.'] },
+    listening: { japanese: 'どちらの出身{しゅっしん}ですか。', choices: ['Where are you from?', 'What is your name?', 'What kind of work do you do?'] },
+    speaking: 'Say your name and origin. Put the two sentences together with はじめまして and よろしくお願いします. If ready, swap in an unfamiliar name or place. Take turns answering the two questions without reading. Preview only: 横浜に住んでいます (I live in Yokohama); the pattern is covered tomorrow.',
+    friendTopic: '名前と出身',
+    friendQuestions: ['お名前は何ですか？', 'どちらの出身ですか？', 'どこに住んでいますか？（余裕があれば）'],
+    interviewId: 'intro',
+    interviewModel: ['はじめまして。アレックスです。香港{ほんこん}出身{しゅっしん}です。よろしくお願{ねが}いします。', 'Hajimemashite. Arekkusu desu. Honkon shusshin desu. Yoroshiku onegaishimasu.', 'Nice to meet you. I’m Alex. I’m from Hong Kong. Pleased to meet you.', '初次見面。我係 Alex。我來自香港。請多多指教。'],
+  },
+  {
+    day: 2, version: 1, title: 'Where you live and work',
+    objectives: ['Read the K row and review the vowels.', 'Say where you live and where you work using two set phrases.'],
+    kanaRows: [1],
+    readingTip: 'Spend 3 minutes on yesterday’s vowels, 7 on か き く け こ, and 5 on short words and the kana check. Try いけ (pond), こえ (voice) and かお (face). Sound out each kana before checking the meaning.',
+    vocabulary: [
+      ['yokohama', '横浜{よこはま}', 'Yokohama', 'Yokohama', '橫濱'],
+      ['tokyo', '東京{とうきょう}', 'Tōkyō', 'Tokyo', '東京'],
+      ['shigoto', '仕事{しごと}', 'shigoto', 'work / job', '工作'],
+      ['kaisha', '会社{かいしゃ}', 'kaisha', 'company', '公司'],
+      ['doko', 'どこ', 'doko', 'where', '邊度'],
+    ],
+    phrases: [
+      ['横浜{よこはま}に住{す}んでいます。', 'Yokohama ni sunde imasu.', 'I live in Yokohama.', '我住喺橫濱。'],
+      ['東京{とうきょう}で働{はたら}いています。', 'Tōkyō de hataraite imasu.', 'I work in Tokyo.', '我喺東京返工。'],
+    ],
+    grammar: {
+      title: 'Place に住んでいます / place で働いています',
+      explanation: 'Learn these two chunks as units. に marks the place you live in with 住んでいます; で marks the place where the action 働いています happens. Cantonese 喺 can cover both situations. Keep the two Japanese particles distinct.',
+      prompt: 'Say the practice sentence “I live in Tokyo.” Then use で to say where you work.',
+      answer: ['東京{とうきょう}に住{す}んでいます。', 'Tōkyō ni sunde imasu.', 'I live in Tokyo.', '我住喺東京。'],
+    },
+    reading: { japanese: '横浜{よこはま}に住{す}んでいます。', choices: ['I live in Yokohama.', 'I work in Yokohama.', 'I’m from Yokohama.'] },
+    listening: { japanese: 'どこで働{はたら}いていますか。', choices: ['Where do you work?', 'Where are you from?', 'Where do you live?'] },
+    speaking: 'Say both answers with real places, then swap in fictional cities. Have your partner ask where you live or work in random order. Listen for 住んでいます versus 働いています, then answer without the model.',
+    friendTopic: '住んでいる場所と働いている場所',
+    friendQuestions: ['どこに住んでいますか？', 'どこで働いていますか？', '横浜に住んでいますか？'],
+    interviewId: 'work',
+    interviewModel: ['営業{えいぎょう}の仕事{しごと}をしています。', 'Eigyō no shigoto o shite imasu.', 'I work in sales. Learn this as a chunk and substitute a field that is true for you.', '我做銷售工作。'],
+  },
+  {
+    day: 3, version: 1, title: 'Family and personal information',
+    objectives: ['Read the S row, including し.', 'Use の to connect nouns and も to say “also”.'],
+    kanaRows: [2],
+    readingTip: 'Spend 3 minutes mixing vowels and K-row kana, 7 on さ し す せ そ, and 5 on short words and the kana check. Notice し is shi. Read すし (sushi), いす (chair) and かさ (umbrella).',
+    vocabulary: [
+      ['kazoku', '家族{かぞく}', 'kazoku', 'family', '家人'],
+      ['ani', '兄{あに}', 'ani', 'my older brother', '我哥哥'],
+      ['ane', '姉{あね}', 'ane', 'my older sister', '我家姐'],
+      ['tomodachi', '友達{ともだち}', 'tomodachi', 'friend', '朋友'],
+      ['gakusei', '学生{がくせい}', 'gakusei', 'student', '學生'],
+    ],
+    phrases: [
+      ['私{わたし}の家族{かぞく}です。', 'Watashi no kazoku desu.', 'This is my family.', '呢啲係我嘅屋企人。'],
+      ['姉{あね}も学生{がくせい}です。', 'Ane mo gakusei desu.', 'My older sister is a student too.', '我家姐都係學生。'],
+    ],
+    grammar: {
+      title: 'Noun の noun / noun も',
+      explanation: 'の connects two nouns: 私の家族 is “my family”, like 我嘅家人. も adds “too” or “also”, like 都; in this sentence it replaces は. Use 兄 and 姉 for your own older siblings when speaking to other people. You may hear お兄さん or お姉さん when someone asks about yours.',
+      prompt: 'In a fictional example, say “My friend is a student too.”',
+      answer: ['友達{ともだち}も学生{がくせい}です。', 'Tomodachi mo gakusei desu.', 'My friend is a student too.', '我朋友都係學生。'],
+    },
+    reading: { japanese: '兄{あに}も学生{がくせい}です。', choices: ['My older brother is a student too.', 'My friend is a student.', 'This is my older sister.'] },
+    listening: { japanese: '私{わたし}の友達{ともだち}です。', choices: ['This is my friend.', 'I’m a student too.', 'This is my family.'] },
+    speaking: 'Introduce an imaginary person with 私の友達です. Make two imaginary people students: say the first sentence with は and the second with も. Then answer one Day 2 question about where you live without the model.',
+    friendTopic: '家族や友達の紹介（架空の設定でも可）',
+    friendQuestions: ['この人は誰ですか？', 'お兄さんも学生ですか？', 'ご家族はどこに住んでいますか？（余裕があれば）'],
+    interviewId: 'why',
+    interviewModel: ['日本語{にほんご}で話{はな}したいからです。', 'Nihongo de hanashitai kara desu.', 'Because I want to speak in Japanese. Practise this as one answer if it matches your reason.', '因為我想用日文溝通。'],
+  },
+]
+
+export function japaneseText(annotated: string) {
+  return annotated.replace(/\{[^}]+\}/g, '')
+}
+
+export function friendSheet(lesson: Lesson) {
+  const questions = lesson.friendQuestions.map((question, index) => `${index + 1}．${question}`).join('\n')
+  return `日本語の会話練習（５〜１０分）\nテーマ：${lesson.friendTopic}\n\n日本語の勉強を始めたばかりです。簡単な会話の練習に付き合ってもらえると嬉しいです。\n\n次の質問を一つずつ、ゆっくり聞いて、答えるまで少し待ってください。分からない場合はもう一度ゆっくり言うか、言い換えてください。それでも難しければ、英語で説明しても大丈夫です。\n\n${questions}\n\n最後に、①聞き取れた質問、②助けが必要だったところ、③発音で気になったことを一つか二つ教えてください。よろしくお願いします！`
+}

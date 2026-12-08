@@ -1,0 +1,142 @@
+import { strict as assert } from 'node:assert'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { kanaItems } from '../content/kana.ts'
+import { grammarId, lessonId, lessons } from '../content/lessons.ts'
+import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
+import {
+  addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
+} from '../src/progress.ts'
+
+const date = '2026-12-08'
+const makeSession = (offset: number, fields: Partial<Session> = {}): Session => {
+  const day = addDays(date, offset)
+  return {
+    id: `test-session-${offset}`, replaces: null, createdAt: `${day}T09:00:00.000Z`, date: day,
+    lessonId: 'day-001', lessonVersion: 1, rubricVersion: 1,
+    minutes: { ...zeroMinutes }, introduced: [], checks: [], notes: '',
+    interviewPractice: null, introSeconds: null, conversation: null, ...fields,
+  }
+}
+const data = (...sessions: Session[]): Progress => ({ ...emptyProgress, sessions })
+const kanaCheck = (itemId: string, correct: boolean): Check => ({
+  itemId, skill: 'kana', correct, mode: 'recognition', source: 'browser-quiz', assistance: 'none',
+})
+
+test('content has both complete modern kana sets and publishes Days 1–3', () => {
+  assert.equal(new Set(kanaItems.map(item => item.id)).size, 92)
+  for (const script of ['hiragana', 'katakana']) assert.equal(kanaItems.filter(item => item.script === script).length, 46)
+  assert.deepEqual(lessons.map(lesson => lessonId(lesson.day)), ['day-001', 'day-002', 'day-003'])
+  assert.equal(new Set(lessons.flatMap(introducedBy)).size, 33)
+  assert.equal(kanaFor(lessons[2]).map(item => item.glyph).join(''), 'さしすせそ')
+})
+
+test('blank state has no assessed skills, start date or due review', () => {
+  const blank = deriveState(emptyProgress, date)
+  assert.equal(blank.studyMinutes, 0)
+  assert.equal(blank.nextLessonId, 'day-001')
+  assert.equal(blank.plan, null)
+  assert.equal(blank.adherence, null)
+  assert.equal(blank.skills.pronunciation, null)
+  assert.deepEqual(blank.reviews, [])
+  assert.equal(jstDate(new Date('2026-12-07T15:05:00Z')), date)
+  assert.equal(validDate('2026-02-30'), false)
+})
+
+test('first lesson advances on objective and oral evidence rather than minutes or page visits', () => {
+  const lesson = lessons[0]
+  const objective: Check[] = [
+    ...kanaFor(lesson).map(item => kanaCheck(item.id, true)),
+    { itemId: quizId(lesson, 'reading'), skill: 'reading', mode: 'recognition', correct: true, source: 'browser-quiz', assistance: 'none' },
+  ]
+  const written = makeSession(0, { minutes: { ...zeroMinutes, kana: 15 }, checks: objective })
+  assert.equal(deriveState(data(written), date).nextLessonId, 'day-001')
+  const oral = makeSession(1, { checks: [
+    { itemId: quizId(lesson, 'listening'), skill: 'listening', mode: 'recognition', correct: true, source: 'browser-quiz', assistance: 'some', plays: 2 },
+    { itemId: quizId(lesson, 'speaking'), skill: 'speaking', mode: 'application', score: 2, source: 'native-feedback', assistance: 'some' },
+  ] })
+  const result = deriveState(data(written, oral), addDays(date, 1))
+  assert.equal(result.nextLessonId, 'day-002')
+  assert.equal(result.baseline.hiragana, 5)
+  assert.equal(result.skills.pronunciation, null)
+})
+
+test('review dates, misses and delayed transfer are evidence-driven', () => {
+  const word = 'watashi'
+  const success: Check = { itemId: word, skill: 'vocabulary', mode: 'application', score: 4, source: 'self-report', assistance: 'none' }
+  const first = makeSession(0, { introduced: [word, grammarId(1)], checks: [success] })
+  const dates = [1, 3, 6, 13, 29, 59]
+  const reviews = dates.map(offset => makeSession(offset, { checks: [success] }))
+  for (const [index, offset] of dates.entries()) {
+    const before = deriveState(data(first, ...reviews.slice(0, index)), addDays(date, offset))
+    assert.equal(before.reviews.find(item => item.id === word)?.due, addDays(date, offset))
+    assert.equal(before.masteredVocabulary, offset > 3 ? 1 : 0)
+  }
+  const failure = makeSession(7, { checks: [{ ...success, score: 1, assistance: 'substantial' }] })
+  const state = deriveState(data(first, ...reviews.slice(0, 3), failure), addDays(date, 7))
+  assert.equal(state.items.find(item => item.id === word)?.due, addDays(date, 8))
+  assert.equal(state.masteredVocabulary, 0)
+})
+
+test('idempotent import preserves old versions and rejects corruption and divergent revisions', () => {
+  const original = makeSession(0, { notes: '練習してみました。', minutes: { ...zeroMinutes, kana: 7 } })
+  const correction = makeSession(1, {
+    replaces: original.id, date, notes: 'Corrected', minutes: { ...zeroMinutes, kana: 9 },
+  })
+  const roundTrip = parseProgress(encodeProgress(data(original, correction)))
+  const merged = mergeProgress(data(original), roundTrip)
+  assert.deepEqual(mergeProgress(merged, roundTrip), merged)
+  assert.equal(deriveState(merged, date).studyMinutes, 9)
+  assert.equal(merged.sessions[0].notes, '練習してみました。')
+  assert.throws(() => mergeProgress(merged, data({ ...original, notes: 'conflict' })), /Conflicting session ID/)
+  assert.throws(() => mergeProgress(merged, data(makeSession(2, { replaces: original.id }))), /Conflicting or invalid/)
+  assert.throws(() => validateProgress(data({ ...original, date: '2026-02-30' })), /Invalid date/)
+  assert.throws(() => parseProgress('{"schemaVersion":2}'), /Invalid progress file/)
+  assert.throws(() => validateProgress(data(makeSession(0, { checks: [{
+    itemId: quizId(lessons[0], 'pronunciation'), skill: 'pronunciation', mode: 'application', score: 3, source: 'ai-text', assistance: 'none',
+  }] }))), /Pronunciation needs/)
+})
+
+test('adherence starts only from a confirmed date and caps at 84 days', () => {
+  const plan = { id: 'test-plan', replaces: null, createdAt: `${date}T00:00:00Z`, startDate: date, interviewDate: null }
+  const sessions = [-1, 0, 85].map((offset, index) => makeSession(offset, {
+    id: `record-${index}`, minutes: { ...zeroMinutes, kana: 10 },
+  }))
+  const state = deriveState({ ...data(...sessions), plans: [plan] }, addDays(date, 86))
+  assert.equal(state.studyMinutes, 30)
+  assert.equal(state.actualMinutes, 10)
+  assert.equal(state.plannedMinutes, 5040)
+  assert.equal(state.checkpoint?.week, 12)
+})
+
+test('private CLI handoff is durable, repeatable and rejects invalid updates', async () => {
+  const root = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Temp', 'opencode') : tmpdir()
+  const temporary = await mkdtemp(join(root, 'nihongo-test-')).catch(() => mkdtemp(join(tmpdir(), 'nihongo-test-')))
+  try {
+    const input = join(temporary, 'export.json')
+    const store = join(temporary, 'private-store')
+    const run = (command: string, ...args: string[]) => spawnSync(process.execPath, [
+      resolve(import.meta.dirname, '../scripts/progress.ts'), command, ...args, '--store', store, '--as-of', addDays(date, 1),
+    ], { encoding: 'utf8' })
+    const record = makeSession(0, { notes: 'SYNTHETIC_EXTERNAL_TEST', introduced: ['hiragana-a'], minutes: { ...zeroMinutes, kana: 8 } })
+    await writeFile(input, encodeProgress(data(record)))
+    for (let index = 0; index < 2; index++) {
+      const imported = run('import', input)
+      assert.equal(imported.status, 0, imported.stderr)
+    }
+    const canonical = await readFile(join(store, 'progress.json'), 'utf8')
+    assert.equal(parseProgress(canonical).sessions.length, 1)
+    const state = JSON.parse(await readFile(join(store, 'current-state.json'), 'utf8'))
+    assert.equal(state.studyMinutes, 8)
+    assert.equal(state.reviews[0].id, 'hiragana-a')
+    await writeFile(input, encodeProgress(data({ ...record, notes: 'conflicting test' })))
+    assert.equal(run('import', input).status, 1)
+    assert.equal(await readFile(join(store, 'progress.json'), 'utf8'), canonical)
+    assert.match(run('report').stdout, /8 minutes.*1 reviews due/)
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+})

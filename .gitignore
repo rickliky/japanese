@@ -1,0 +1,11 @@
+/node_modules/
+/dist/
+/.site-*/
+/test-results/
+/playwright-report/
+/.env*
+/private/
+/*handover.md
+/progress.json
+/current-state.json
+nihongo-progress*.json
