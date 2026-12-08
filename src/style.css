@@ -58,6 +58,7 @@ ul, ol { margin: .35rem 0 1rem; padding-left: 1.45rem; }
 .tiles .panel { margin: 0; }
 .phrase-grid { gap: .65rem; }
 .phrase, .inset, .retrieval { padding: .8rem; background: #f6f4ee; border-radius: .55rem; margin-block: .4rem; overflow-wrap: anywhere; }
+.phrase-pronunciation { margin-block: .4rem; font-size: .88rem; }
 .jp { font-size: 1.3rem; line-height: 2.05; }
 rt { font-size: .54em; font-weight: 500; }
 .glyph { font-size: 1.75rem; line-height: 1.2; }

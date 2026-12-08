@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { kanaItems } from '../content/kana.ts'
-import { grammarId, lessonId, lessons } from '../content/lessons.ts'
+import { grammarId, japaneseText, lessonId, lessons } from '../content/lessons.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
 import { draftKey, type StudyDraft } from '../src/draft.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
 import { changeDraft, emptyWorkspace, finishDraft, migrateWorkspace, readWorkspace } from '../src/sync.ts'
+import clips from '../content/study-audio.json' with { type: 'json' }
 
 const date = '2026-12-08'
 const makeSession = (offset: number, fields: Partial<Session> = {}): Session => {
@@ -34,6 +35,23 @@ test('content has both complete modern kana sets and publishes Days 1–3', () =
   assert.deepEqual(lessons.map(lesson => lessonId(lesson.day)), ['day-001', 'day-002', 'day-003'])
   assert.equal(new Set(lessons.flatMap(introducedBy)).size, 33)
   assert.equal(kanaFor(lessons[2]).map(item => item.glyph).join(''), 'さしすせそ')
+})
+
+test('kana share consistent speech across scripts and listening prompts have two recordings', () => {
+  const audio: Record<string, { natural: string; slow?: string }> = clips
+  for (const item of kanaItems) {
+    assert.ok(audio[item.glyph]?.natural, item.glyph)
+    const matching = kanaItems.find(entry => entry.script === 'hiragana' && entry.reading === item.reading)!
+    assert.equal(audio[item.glyph].natural, audio[matching.glyph].natural)
+  }
+  for (const lesson of lessons) {
+    for (const japanese of [...lesson.vocabulary.map(([, jp]) => jp), ...lesson.phrases.map(([jp]) => jp)]) {
+      assert.ok(audio[japaneseText(japanese)]?.natural, japanese)
+    }
+    const clip = audio[japaneseText(lesson.listening.japanese)]
+    assert.ok(clip?.natural && clip.slow)
+    assert.notEqual(clip.natural, clip.slow)
+  }
 })
 
 test('blank state has no assessed skills, start date or due review', () => {

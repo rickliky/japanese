@@ -3,7 +3,7 @@ import { blocks, dailyMinutes, kanaPassRatio, rubric, skillLabels, sourceLabels,
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
 import { Checks, ReviewDeck } from './checks.tsx'
 import { draftKey, type CheckKind, type KanaRun } from './draft.ts'
-import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
+import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import { introducedBy, kanaFor, lessonResult, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import { errorMessage, recordId } from './storage.ts'
@@ -100,25 +100,24 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
     {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1} aria-labelledby="activity-review-title">
       <h2 id="activity-review-title">Begin with retrieval</h2>
       <p>Use the first few minutes of the vocabulary block. Try each item before looking at the model.</p>
-      <ReviewDeck ids={reviewIds} record={record} preferences={preferences} />
+      <ReviewDeck ids={reviewIds} record={record} preferences={preferences} audio={audio} />
     </section>}
     <ActivitySection activity="kana" title="Kana and reading">
       <div className="kana-grid">
         {kanaFor(lesson).map(item => <button className="kana-tile" type="button" key={item.id}
-          disabled={!audio.voice} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph, 0.75)}>
+          disabled={!audio.canPlay(item.glyph)} aria-label={`Play ${item.glyph}`} onClick={() => audio.play(item.glyph)}>
           <span className="glyph" lang="ja">{item.glyph}</span>
           {preferences.romaji && <span>{item.reading}</span>}
         </button>)}
       </div>
       <p>{lesson.readingTip}</p>
-      {!audio.voice && <p className="muted">No Japanese browser voice is available. Use the readings as a guide and ask a friend to model the sounds.</p>}
       <a className="button" href={lessonPath(lesson, 'check', 'kana')} onClick={audio.stop}>Open kana check</a>
     </ActivitySection>
     <ActivitySection activity="vocabulary" title="Vocabulary and useful phrases">
       <p>{lesson.guide.actions.vocabulary}</p>
-      <div className="phrase-grid">{lesson.vocabulary.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} />)}</div>
+      <div className="phrase-grid">{lesson.vocabulary.map(([id, ...phrase]) => <PhraseView key={id} phrase={phrase} preferences={preferences} audio={audio} />)}</div>
       <h3>Put the words together</h3>
-      <div className="phrase-grid">{lesson.phrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase} preferences={preferences} />)}</div>
+      <div className="phrase-grid">{lesson.phrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase} preferences={preferences} audio={audio} />)}</div>
       <a className="button" href={lessonPath(lesson, 'check', 'vocabulary')}>Practise vocabulary recall</a>
     </ActivitySection>
     <ActivitySection activity="grammar" title={lesson.grammar.title}>
@@ -133,7 +132,7 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       <details><summary>Show shadowing text</summary>
         <PhraseView phrase={lesson.phrases[0] ?? lesson.interviewModel} preferences={preferences} />
       </details>
-      <p className="muted">Browser audio is a listening aid. A partner or reviewed audio is needed for pronunciation feedback.</p>
+      <p className="muted">Use the audio to practise listening and shadowing. Ask a partner for feedback on your own pronunciation.</p>
     </ActivitySection>
     <ActivitySection activity="speaking" title="Speaking practice">
       <p>{lesson.speaking}</p>
@@ -141,7 +140,7 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       <FriendSheet lesson={lesson} />
     </ActivitySection>
     <ActivitySection activity="interview" title="Interview practice and wrap-up">
-      <InterviewPrompt lesson={lesson} preferences={preferences} />
+      <InterviewPrompt lesson={lesson} preferences={preferences} audio={audio} />
       <p>Do the reading check, then log actual time and how much help you needed.</p>
       <div className="actions">
         <a className="button" href={lessonPath(lesson, 'check', 'reading')}>Open reading check</a>
@@ -169,13 +168,14 @@ export function FriendSheet({ lesson }: { lesson: Lesson }) {
   </details>
 }
 
-export function InterviewPrompt({ lesson, preferences }: { lesson: Lesson; preferences: Preferences }) {
+export function InterviewPrompt({ lesson, preferences, audio }: { lesson: Lesson; preferences: Preferences; audio: Audio }) {
   const question = interviewBank[lesson.interviewId]
   return <>
     <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>
     {preferences.english && <p>{question.english}</p>}
+    <PronunciationButton audio={audio} text={question.japanese} />
     <p>Answer in 10–15 seconds using only true facts. If the prompt is a repair phrase, practise saying it politely after an unclear question.</p>
-    <details><summary>Show a short model after your attempt</summary><PhraseView phrase={lesson.interviewModel} preferences={preferences} /></details>
+    <details><summary>Show a short model after your attempt</summary><PhraseView phrase={lesson.interviewModel} preferences={preferences} audio={audio} /></details>
   </>
 }
 

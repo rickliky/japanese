@@ -3,7 +3,7 @@ import { kanaItems, type kanaRows } from '../content/kana.ts'
 import { grammarId, type Lesson } from '../content/lessons.ts'
 import { checkKinds, kanaSets, type CheckKind, type KanaRun, type KanaSet } from './draft.ts'
 import { kanaFor, quizId, reviewItems, shuffled } from './learning.ts'
-import { AudioButtons, Japanese, type Audio, type Preferences } from './japanese.tsx'
+import { AudioButtons, Japanese, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import type { Assistance, Check } from './progress.ts'
 
 type Kana = typeof kanaRows[number]['hiragana'][number]
@@ -93,8 +93,8 @@ function Comprehension({ lesson, skill, preferences, audio, record, previous }: 
   </>
 }
 
-export function RetrievalCard({ id, record, preferences, transfer = false, onDone }: {
-  id: string; record: RecordCheck; preferences: Preferences; transfer?: boolean; onDone?: () => void
+function RetrievalCard({ id, record, preferences, audio, transfer = false, onDone }: {
+  id: string; record: RecordCheck; preferences: Preferences; audio: Audio; transfer?: boolean; onDone?: () => void
 }) {
   const item = reviewItems.get(id)
   const [revealed, setRevealed] = useState(false)
@@ -102,6 +102,7 @@ export function RetrievalCard({ id, record, preferences, transfer = false, onDon
   const [response, setResponse] = useState('')
   if (!item) return null
   const { prompt, answer, japanesePrompt, japaneseAnswer, skill } = item
+  const modelAudio = japaneseAnswer ? answer : japanesePrompt ? prompt : null
 
   function grade(correct: boolean, assistance: Assistance = 'none', transferred = false) {
     const mode = transferred || (transfer && skill === 'grammar') ? 'application' : 'recall'
@@ -125,6 +126,7 @@ export function RetrievalCard({ id, record, preferences, transfer = false, onDon
       </div>
     </> : <>
       <p role="status">Model: {japaneseAnswer ? <Japanese text={answer} furigana={preferences.furigana} /> : answer}</p>
+      {modelAudio && <PronunciationButton audio={audio} text={modelAudio} />}
       {!graded && <div className="actions">
         <button type="button" onClick={() => grade(true)}>Recalled independently</button>
         <button type="button" onClick={() => grade(true, 'some')}>Recalled with help</button>
@@ -138,14 +140,14 @@ export function RetrievalCard({ id, record, preferences, transfer = false, onDon
   </div>
 }
 
-export function ReviewDeck({ ids, record, preferences }: { ids: string[]; record: RecordCheck; preferences: Preferences }) {
+export function ReviewDeck({ ids, record, preferences, audio }: { ids: string[]; record: RecordCheck; preferences: Preferences; audio: Audio }) {
   const [index, setIndex] = useState(0)
   if (!ids.length) return <p>No items are due for review yet. On Day 1, try saying any Japanese greeting you already know; skipping is fine.</p>
   const id = ids[index]
   if (!id) return <p>Review finished. Save your session to update the schedule.</p>
   return <>
     <p className="muted">Item {index + 1} / {ids.length}</p>
-    <RetrievalCard key={id} id={id} record={record} preferences={preferences} onDone={() => setIndex(index + 1)} />
+    <RetrievalCard key={id} id={id} record={record} preferences={preferences} audio={audio} onDone={() => { audio.stop(); setIndex(index + 1) }} />
   </>
 }
 
@@ -181,8 +183,8 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, 
       <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record}
         previous={recorded.findLast(check => check.itemId === quizId(lesson, kind) && check.source === 'browser-quiz')} />}
     {kind === 'vocabulary' && (vocabulary[vocabularyIndex]
-      ? <RetrievalCard key={vocabulary[vocabularyIndex]} id={vocabulary[vocabularyIndex]} preferences={preferences} record={record} onDone={() => setVocabularyIndex(vocabularyIndex + 1)} />
+      ? <RetrievalCard key={vocabulary[vocabularyIndex]} id={vocabulary[vocabularyIndex]} preferences={preferences} audio={audio} record={record} onDone={() => { audio.stop(); setVocabularyIndex(vocabularyIndex + 1) }} />
       : <><p>Vocabulary check finished. Save the session to keep your attempts.</p><button type="button" onClick={() => setVocabularyIndex(0)}>Retake vocabulary check</button></>)}
-    {kind === 'grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} record={record} transfer />}
+    {kind === 'grammar' && <RetrievalCard id={grammarId(lesson.day)} preferences={preferences} audio={audio} record={record} transfer />}
   </section>
 }

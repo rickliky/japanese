@@ -6,12 +6,21 @@ import { build } from 'vite'
 // through a sibling directory as an accident of Vite's default project root.
 const publishable = [
   'index.html',
-  'content/curriculum.ts', 'content/kana.ts', 'content/lessons.ts',
+  'content/curriculum.ts', 'content/kana.ts', 'content/lessons.ts', 'content/study-audio.json',
   'schemas/progress-v1.json',
   'src/account.tsx', 'src/checks.tsx', 'src/draft.ts', 'src/japanese.tsx', 'src/learning.ts', 'src/lesson.tsx',
   'src/main.tsx', 'src/progress.ts', 'src/storage.ts', 'src/sync.ts', 'src/use-draft.ts', 'src/style.css',
 ]
 const root = resolve(import.meta.dirname, '..')
+const audioPattern = /^clip-[0-9a-f]{16}\.mp3$/
+const clips = JSON.parse(await readFile(join(root, 'content', 'study-audio.json'), 'utf8'))
+const audioFiles = [...new Set(Object.values(clips).flatMap(clip => {
+  if (!audioPattern.test(clip?.natural) || (clip.slow !== undefined && !audioPattern.test(clip.slow))) {
+    throw new Error('Invalid filename in the study audio manifest.')
+  }
+  return clip.slow ? [clip.natural, clip.slow] : [clip.natural]
+}))].sort()
+if (!audioFiles.length) throw new Error('The study audio manifest is empty.')
 const { NIHONGO_PUBLIC_SUPABASE_URL: supabaseUrl, NIHONGO_PUBLIC_SUPABASE_KEY: supabaseKey } = process.env
 if ((supabaseUrl || supabaseKey) && (!supabaseUrl?.startsWith('https://') || !supabaseKey?.startsWith('sb_publishable_'))) {
   throw new Error('Online sync requires an HTTPS Supabase URL and an sb_publishable_ key.')
@@ -45,21 +54,36 @@ try {
       },
     }],
   })
-  await verifyArtifact(stagedOutput)
+  if (!(await lstat(join(root, 'audio'))).isDirectory()) throw new Error('Expected a regular study audio source directory.')
+  await mkdir(join(stagedOutput, 'audio'))
+  for (const file of audioFiles) {
+    const source = join(root, 'audio', file)
+    await verifyAudioFile(source)
+    await copyFile(source, join(stagedOutput, 'audio', file))
+  }
+  await verifyArtifact(stagedOutput, audioFiles)
   await mkdir(output, { recursive: true })
   const html = await readFile(join(stagedOutput, 'index.html'), 'utf8')
   await buildOutput(html)
-  console.log('Verified Pages artifact: index.html and hashed JavaScript/CSS only.')
+  console.log(`Verified Pages artifact: index.html, hashed JavaScript/CSS, and ${audioFiles.length} allowlisted study clips.`)
 } finally {
   await rm(stage, { recursive: true, force: true })
 }
 
-async function verifyArtifact(directory) {
+async function verifyAudioFile(path) {
+  const info = await lstat(path)
+  if (!info.isFile() || info.size < 1000 || info.size > 512 * 1024) throw new Error(`Invalid study audio file: ${path}`)
+  const bytes = await readFile(path)
+  if (bytes.subarray(0, 3).toString('ascii') !== 'ID3') throw new Error(`Expected an encoded MP3 file: ${path}`)
+}
+
+async function verifyArtifact(directory, expectedAudio) {
   if (!(await lstat(directory)).isDirectory() || !(await lstat(join(directory, 'assets'))).isDirectory()) {
     throw new Error('Pages output must use regular directories.')
   }
   const entries = (await readdir(directory)).sort()
-  if (entries.join(',') !== 'assets,index.html') throw new Error('Unexpected top-level Pages files.')
+  const expected = expectedAudio || entries.includes('audio') ? 'assets,audio,index.html' : 'assets,index.html'
+  if (entries.join(',') !== expected) throw new Error('Unexpected top-level Pages files.')
   const assets = await readdir(join(directory, 'assets'))
   if (assets.length !== 2 || !assets.every(file => /^index-[\w-]+\.(js|css)$/.test(file))
     || !assets.some(file => file.endsWith('.js')) || !assets.some(file => file.endsWith('.css'))) {
@@ -72,6 +96,15 @@ async function verifyArtifact(directory) {
       throw new Error(`Nonpublishable data in ${file}.`)
     }
   }
+  if (entries.includes('audio')) {
+    const path = join(directory, 'audio')
+    if (!(await lstat(path)).isDirectory()) throw new Error('Expected a regular Pages audio directory.')
+    const audio = (await readdir(path)).sort()
+    if (audio.some(file => !audioPattern.test(file)) || (expectedAudio && audio.join(',') !== expectedAudio.join(','))) {
+      throw new Error('Unexpected Pages audio files.')
+    }
+    for (const file of audio) await verifyAudioFile(join(path, file))
+  }
 }
 
 async function buildOutput(html) {
@@ -81,11 +114,15 @@ async function buildOutput(html) {
   if (!(await lstat(output)).isDirectory()) throw new Error('dist must be a regular directory.')
   const previous = await readdir(output)
   if (previous.length) await verifyArtifact(output)
-  await mkdir(join(output, 'assets'), { recursive: true })
-  for (const file of assets) await copyFile(join(stagedOutput, 'assets', file), join(output, 'assets', file))
-  await copyFile(join(stagedOutput, 'index.html'), join(output, 'index.html'))
-  for (const file of await readdir(join(output, 'assets'))) {
-    if (!assets.includes(file)) await rm(join(output, 'assets', file))
+  for (const [directory, files] of [['assets', assets], ['audio', audioFiles]]) {
+    await mkdir(join(output, directory), { recursive: true })
+    for (const file of files) await copyFile(join(stagedOutput, directory, file), join(output, directory, file))
   }
-  await verifyArtifact(output)
+  await copyFile(join(stagedOutput, 'index.html'), join(output, 'index.html'))
+  for (const [directory, files] of [['assets', assets], ['audio', audioFiles]]) {
+    for (const file of await readdir(join(output, directory))) {
+      if (!files.includes(file)) await rm(join(output, directory, file))
+    }
+  }
+  await verifyArtifact(output, audioFiles)
 }

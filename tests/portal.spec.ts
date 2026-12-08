@@ -61,15 +61,16 @@ test('Pages subpath, reload, ruby and small-screen layout', async ({ page }) => 
 })
 
 test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data intact', async ({ page, browser }, testInfo) => {
-  // Emulate a completed Japanese voice playback. OS voice quality is device-dependent.
+  // Lesson clips must work even on a device without a Japanese speech engine.
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
-      constructor(readonly text: string) {}
-    } })
-    Object.defineProperty(window, 'speechSynthesis', { value: {
-      getVoices: () => [{ lang: 'ja-JP', voiceURI: 'test-voice', name: 'Synthetic test voice' }],
-      addEventListener: () => {}, removeEventListener: () => {}, cancel: () => {},
-      speak: (utterance: SpeechSynthesisUtterance) => { queueMicrotask(() => utterance.onend?.({} as SpeechSynthesisEvent)) },
+    Object.defineProperty(window, 'speechSynthesis', { value: undefined })
+    const BrowserAudio = window.Audio
+    const heardClips: string[] = []
+    Object.defineProperty(window, 'heardClips', { value: heardClips })
+    Object.defineProperty(window, 'Audio', { value: function (source: string) {
+      const player = new BrowserAudio(source)
+      player.addEventListener('ended', () => heardClips.push(player.currentSrc))
+      return player
     } })
   })
   await page.goto('./')
@@ -88,9 +89,23 @@ test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data 
   await page.getByRole('button', { name: 'I’m Alex and I’m from Hong Kong.' }).click()
   await checkMenu.getByRole('link', { name: /^listening$/i }).click()
   await expect(page.locator('[lang=ja]').filter({ hasText: /出身/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Where are you from?' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Play slow' }).click()
-  await page.getByRole('button', { name: 'Where are you from?' }).click()
+  const answer = page.getByRole('button', { name: 'Where are you from?' })
+  await expect(answer).toBeDisabled()
+  const heardClips = () => page.evaluate(() => Reflect.get(window, 'heardClips') as string[])
+  const verifyPlayback = async (button: string, expectedClips: number) => {
+    await page.getByRole('button', { name: button }).click()
+    // WebKit may fetch media outside the network events exposed to Playwright.
+    // Wait for the native playback to finish rather than intercepting the fetch.
+    await expect.poll(async () => (await heardClips()).length, { timeout: 10000 }).toBe(expectedClips)
+    await expect(answer).toBeEnabled({ timeout: 10000 })
+    const clip = (await heardClips()).at(-1)
+    expect(clip).toMatch(/\/japanese\/audio\/clip-[a-f0-9]{16}\.mp3$/)
+    return clip
+  }
+  const slow = await verifyPlayback('Play slow', 1)
+  const natural = await verifyPlayback('Play natural speed', 2)
+  expect(slow).not.toBe(natural)
+  await answer.click()
   await expect(page.locator('ruby rt').filter({ hasText: 'しゅっしん' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Did you meet today’s targets?' }).getByText('3 of 4 targets met')).toBeVisible()
   await page.getByRole('link', { name: 'Open session log' }).click()

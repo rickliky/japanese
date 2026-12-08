@@ -14,7 +14,7 @@ npm run dev
 Open the local URL printed by Vite. On Windows PowerShell, `npm.cmd` works if script execution blocks `npm.ps1`. The default development server is local to this computer.
 
 1. Open **Start Day 1**. Each lesson begins with its learning goals, a memory tip for Cantonese speakers, a tappable 60-minute plan and the end-of-lesson target. Use furigana and optional romaji, and try the kana and speaking exercises aloud.
-2. Open **Daily check** for the randomized kana checks, reading, audio-only listening, vocabulary recall and grammar transfer. On a device without a Japanese voice, use a partner and log listening evidence manually. Browser speech does not assess pronunciation.
+2. Open **Daily check** for the randomized kana checks, reading, audio-only listening, vocabulary recall and grammar transfer. Lesson prompts have dedicated slow and natural recordings that work without an installed Japanese voice. The recordings are for listening and shadowing; pronunciation feedback comes from a partner or reviewed audio.
 3. In **Session log**, record actual minutes, any oral checks, and corrections. Friend practice counts within speaking time. Save the session before exporting it.
 4. Open **Progress → Study plan** to choose your Day 1 date in JST. Each next lesson is scheduled one calendar day apart. **Home** highlights today’s scheduled lesson; **Progress → Daily schedule and results** shows the dates, assessment results, actual minutes and overdue lessons.
 
@@ -56,9 +56,13 @@ npm run test:browser
 npm run test:sync
 ```
 
-The browser tests use the production artifact under `/japanese/` and a simulated Japanese voice for the playback-dependent check. Actual pronunciation and system voices on a physical phone need a device check.
+The browser tests use the production artifact under `/japanese/` and play the actual slow and natural MP3 files with system speech disabled.
 
-The production build copies allowlisted site files into an isolated staging directory, checks the module graph, and emits only `dist/index.html` and hashed JavaScript/CSS. It checks relative asset paths, rejects source maps and common credential markers, and never copies the workspace handover, private store, browser exports, or notes. Git ignores the original handover and local records. Review staged changes before making any public commit; the Pages artifact boundary does not protect files you commit to a public source repository.
+The production build copies allowlisted site files into an isolated staging directory, checks the module graph, and emits `dist/index.html`, hashed JavaScript/CSS and the MP3s listed in `content/study-audio.json`. It checks relative asset paths, rejects source maps and common credential markers, and never copies the workspace handover, private store, browser exports, or notes. Git ignores the original handover and local records. Review staged changes before making any public commit; the Pages artifact boundary does not protect files you commit to a public source repository.
+
+### Study audio
+
+Audio is synthesized with [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/term/), female voice 2 (style `10007`), with credit on the site. Hiragana and katakana share the same model for each sound. The slow version of a lesson prompt is synthesized at its own pace, with no browser speed adjustments required. To regenerate the clips, start VOICEVOX Nemo Engine 0.26.0 on `127.0.0.1:50021` and run `node scripts/generate-audio.mjs 10007` with FFmpeg installed. The model and engine are not part of the site.
 
 Once publishing the generic site is approved, push the reviewed public files, set **Settings → Pages → Source → GitHub Actions**, and manually run **Deploy public lessons to Pages** from `main`. Check the reported URL and reload a lesson deep link. GitHub Pages does not make this portal private, and this workflow does not change source visibility. For a fully private portal, keep it local until authenticated hosting is approved and verified.
 
