@@ -485,7 +485,7 @@ function App() {
     }
     window.scrollTo(0, 0)
     document.getElementById('main')?.focus({ preventScroll: true })
-  }, [hash, page, id, mode, detail, ready])
+  }, [hash, page, id, mode, detail, ready, account.checking])
 
   async function apply(incoming: Progress) {
     if (account.userId) {

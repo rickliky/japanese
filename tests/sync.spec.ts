@@ -73,6 +73,8 @@ async function signIn(page: Page) {
 test('an unfinished kana check and saved study dates follow a signed-in account to another browser', async ({ page, browser, context, baseURL }) => {
   const addMock = mockAccount()
   await addMock(context)
+  await page.goto('./#lesson/day-001/study/kana')
+  await expect(page.getByRole('region', { name: 'Kana and reading' })).toBeFocused()
   await page.goto('./#progress/plan')
   await signIn(page)
   await page.goto('./#progress/plan')
