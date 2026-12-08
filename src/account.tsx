@@ -141,6 +141,7 @@ export function AccountPanel({ account }: { account: Account }) {
       {message && <p role="alert" className="error">{message}</p>}
     </div>
     <div className="actions">
+      <a className="button" href="#profile">Study profile</a>
       {account.status && <button type="button" onClick={() => void account.refresh()}>Check connection</button>}
       <button type="button" disabled={account.pending > 0} onClick={signOut}>Sign out</button>
     </div>

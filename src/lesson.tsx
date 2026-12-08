@@ -4,8 +4,10 @@ import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../c
 import { Checks, ReviewDeck } from './checks.tsx'
 import { draftKey, type CheckKind, type KanaRun } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
+import { PersonalPractice } from './learner-profile.tsx'
 import { introducedBy, kanaFor, lessonResult, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
+import type { LearnerProfile } from './profile.ts'
 import { errorMessage, recordId } from './storage.ts'
 import { StudyFocus } from './study-focus.tsx'
 import { studyConflict } from './sync.ts'
@@ -94,8 +96,9 @@ function ActivitySection({ activity, title, lesson, children }: {
   </section>
 }
 
-function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
+function LessonStudy({ lesson, preferences, audio, reviewIds, record, profile }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; reviewIds: string[]; record: (check: Check) => void
+  profile?: LearnerProfile
 }) {
   const priority = new Set(lesson.guide.priorityWords)
   const sortedWords = lesson.vocabulary.slice().sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a)))
@@ -142,12 +145,13 @@ function LessonStudy({ lesson, preferences, audio, reviewIds, record }: {
       <p className="muted">Use the audio to practise listening and shadowing. Ask a partner for feedback on your own pronunciation.</p>
     </ActivitySection>
     <ActivitySection activity="speaking" title="Speaking practice" lesson={lesson}>
+      <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} />
       <p>{lesson.speaking}</p>
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <FriendSheet lesson={lesson} />
     </ActivitySection>
     <ActivitySection activity="interview" title="Interview practice and wrap-up" lesson={lesson}>
-      <InterviewPrompt lesson={lesson} preferences={preferences} audio={audio} />
+      <InterviewPrompt lesson={lesson} preferences={preferences} audio={audio} profile={profile} />
       <p>Do the reading check, then log actual time and how much help you needed.</p>
       <div className="actions">
         <a className="button" href={lessonPath(lesson, 'check', 'reading')}>Open reading check</a>
@@ -175,13 +179,14 @@ export function FriendSheet({ lesson }: { lesson: Lesson }) {
   </details>
 }
 
-export function InterviewPrompt({ lesson, preferences, audio }: { lesson: Lesson; preferences: Preferences; audio: Audio }) {
+export function InterviewPrompt({ lesson, preferences, audio, profile }: { lesson: Lesson; preferences: Preferences; audio: Audio; profile?: LearnerProfile }) {
   const question = interviewBank[lesson.interviewId]
   return <>
     <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>
     {preferences.english && <p>{question.english}</p>}
     <PronunciationButton audio={audio} text={question.japanese} />
     <p>Answer in 10–15 seconds using only true facts. If the prompt is a repair phrase, practise saying it politely after an unclear question.</p>
+    {lesson.day === 1 && <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} />}
     <details><summary>Show a short model after your attempt</summary><PhraseView phrase={lesson.interviewModel} preferences={preferences} audio={audio} /></details>
   </>
 }
@@ -381,10 +386,10 @@ function DailyResults({ lesson, assessment, hasDraft }: { lesson: Lesson; assess
   </section>
 }
 
-export function LessonView({ lesson, mode, checkKind, preferences, audio, reviewIds, schedule, savedSessions, onSave, revision, cloud }: {
+export function LessonView({ lesson, mode, checkKind, preferences, audio, reviewIds, schedule, savedSessions, onSave, revision, cloud, profile }: {
   lesson: Lesson; mode: 'study' | 'check' | 'log'; preferences: Preferences; audio: Audio;
   checkKind: CheckKind; reviewIds: string[]; schedule: LessonSchedule; savedSessions: Session[];
-  onSave: (session: Session) => Promise<void>; revision?: Session; cloud?: DraftConnection
+  onSave: (session: Session) => Promise<void>; revision?: Session; cloud?: DraftConnection; profile?: LearnerProfile
 }) {
   const key = draftKey({ lessonId: lessonId(lesson.day), lessonVersion: lesson.version, replaces: revision?.id ?? null })
   const resume = { mode, check: checkKind }
@@ -448,7 +453,7 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
         }
       }}>Reload synced draft</button> : <button type="button" onClick={() => void workspace.flush().catch(() => {})}>Retry draft sync</button>}
     </div>}
-    {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} />}
+    {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} profile={profile} />}
     {mode === 'check' && <>
       <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} kind={checkKind}
         run={workspace.draft.kana} changeKana={changeKana} recorded={draft.checks} linkTo={kind => lessonPath(lesson, 'check', kind)} />

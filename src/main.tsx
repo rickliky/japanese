@@ -6,10 +6,12 @@ import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, useAccountSync } from './account.tsx'
 import { checkKinds, draftKey, migrationDrafts } from './draft.ts'
 import { defaultPreferences, Japanese, PronunciationButton, type Preferences, useJapaneseAudio } from './japanese.tsx'
+import { ProfileForm } from './learner-profile.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, LessonView, studyPlanLink } from './lesson.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
+import { emptyProfile, type LearnerProfile } from './profile.ts'
 import { changeDraft, finishDraft, migrateWorkspace, type Workspace } from './sync.ts'
 import type { DraftConnection } from './use-draft.ts'
 import './style.css'
@@ -64,7 +66,7 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
   </details>
 }
 
-function Home({ state, ready, resume }: { state: State; ready: boolean; resume: ReturnType<typeof latestContinuation> }) {
+function Home({ state, ready, resume, name }: { state: State; ready: boolean; resume: ReturnType<typeof latestContinuation>; name?: string }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
   const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
   const primary = scheduled ?? next
@@ -72,7 +74,7 @@ function Home({ state, ready, resume }: { state: State; ready: boolean; resume: 
   return <>
     <section className="hero">
       <div>
-        <p className="eyebrow">12 weeks · 60 minutes a day</p>
+        <p className="eyebrow">{name ? <>Welcome, <bdi>{name}</bdi></> : '12 weeks · 60 minutes a day'}</p>
         <h1>Japanese, one day at a time.</h1>
         <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
         <div className="actions">
@@ -191,7 +193,7 @@ function Reference({ page, preferences, audio }: { page: 'vocabulary' | 'grammar
   </>
 }
 
-function Interview({ preferences, audio }: { preferences: Preferences; audio: Audio }) {
+function Interview({ preferences, audio, profile }: { preferences: Preferences; audio: Audio; profile?: LearnerProfile }) {
   return <>
     <h1>Japanese interview practice</h1>
     <section className="panel">
@@ -201,7 +203,7 @@ function Interview({ preferences, audio }: { preferences: Preferences; audio: Au
         <li>Rehearse one relevant follow-up and one variant without reading. Give confirmed facts only.</li>
         <li>Ask for repetition or slower speech. Offer to explain complex work in English when appropriate.</li>
       </ol>
-      <InterviewPrompt lesson={lessons[0]} preferences={preferences} audio={audio} />
+      <InterviewPrompt lesson={lessons[0]} preferences={preferences} audio={audio} profile={profile} />
     </section>
     <div className="tiles">{Object.values(interviewBank).map(question => <section className="panel" key={question.label}>
       <h2>{question.label}</h2>
@@ -503,12 +505,20 @@ function App() {
     content = <LessonView key={`${account.userId ?? 'browser'}:${key}`} lesson={lesson} revision={revision} preferences={preferences} audio={audio} checkKind={checkKind}
       schedule={state.statuses[lesson.day - 1]} savedSessions={savedSessions}
       reviewIds={state.reviews.map(item => item.id)} mode={revision || mode === 'log' ? 'log' : mode === 'check' ? 'check' : 'study'}
-      cloud={cloud} onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
+      profile={account.workspace?.profile} cloud={cloud} onSave={session => apply({ ...emptyProgress, sessions: [session] })} />
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
   else if (page === 'lessons') content = <LessonIndex state={state} />
   else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check')} />
   else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} />
-  else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} />
+  else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} profile={account.workspace?.profile} />
+  else if (page === 'profile') content = account.userId ? <ProfileForm key={account.userId} profile={account.workspace?.profile} save={async (profile, expected) => {
+    await account.change(workspace => {
+      const current = JSON.stringify(workspace.profile ?? emptyProfile)
+      if (current === JSON.stringify(profile)) return workspace
+      if (current !== JSON.stringify(expected)) throw new Error('Your profile changed on another device. Reload this page before editing it again.')
+      return { ...workspace, profile }
+    })
+  }} /> : <section className="panel"><h1>Your study profile</h1><p>Sign in above to set up your personal practice examples.</p></section>
   else if (page === 'progress') content = progress ? <ProgressView key={account.userId ?? 'browser'} data={progress} state={state} update={apply}
     readCurrent={account.userId ? async () => (await account.readCurrent()).progress : readProgress}
     migrate={account.userId ? async () => {
@@ -516,7 +526,8 @@ function App() {
       const drafts = migrationDrafts()
       await account.change(workspace => migrateWorkspace(workspace, local, drafts))
     } : undefined} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else content = <Home state={state} ready={ready} resume={resume} />
+  else content = <Home state={state} ready={ready} resume={resume}
+    name={account.workspace?.profile?.name || account.workspace?.profile?.japaneseName} />
 
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>

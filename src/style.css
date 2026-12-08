@@ -116,6 +116,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .account-identity { min-width: 0; }
 .account-identity > p:first-child { margin-bottom: .2rem; }
 .account-bar form { max-width: 32rem; padding-bottom: .5rem; }
+.profile-person + .profile-person { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .45rem; }
 
 .lesson-cover {
   display: grid;
