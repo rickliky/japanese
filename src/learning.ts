@@ -79,20 +79,30 @@ export const sessionsForLesson = (lesson: Lesson, sessions: Session[]) =>
 
 export type AssessmentMark = 'met' | 'practice' | 'unassessed'
 const mark = (assessed: boolean, passed: boolean): AssessmentMark => passed ? 'met' : assessed ? 'practice' : 'unassessed'
+export const minimumKanaCorrect = (count: number) => Math.ceil(count * kanaPassRatio)
 
 // Assessment is based on saved checks, independent of when the lesson was planned.
 export function lessonResult(lesson: Lesson, candidates: Session[]) {
   const current = candidates.filter(session => session.lessonVersion === lesson.version)
   const expected = kanaFor(lesson).map(item => item.id)
-  const trials = current.map(session => new Map(session.checks
-    .filter(check => check.skill === 'kana' && check.source === 'browser-quiz')
-    .map(check => [check.itemId, check])))
+  const trials = current.flatMap(session => {
+    const runs = new Map<string, Map<string, Check>>()
+    for (const check of session.checks) {
+      if (check.skill !== 'kana' || check.source !== 'browser-quiz' || check.kanaRun?.scope === 'reference') continue
+      // Older sessions had no run IDs; preserve their existing assessment history.
+      const id = check.kanaRun?.id ?? ''
+      const run = runs.get(id) ?? new Map<string, Check>()
+      run.set(check.itemId, check)
+      runs.set(id, run)
+    }
+    return [...runs.values()]
+  })
   const fullKana = trials.map(checks => expected.map(id => checks.get(id)))
     .filter(checks => checks.every(check => check?.skill === 'kana'))
   const scores = fullKana.map(checks => checks.filter(check => check && independent(check)).length)
   const bestKana = scores.length ? Math.max(...scores) : null
   const kanaRatio = bestKana === null ? null : bestKana / expected.length
-  const kanaPassed = kanaRatio !== null && kanaRatio >= kanaPassRatio
+  const kanaPassed = bestKana !== null && bestKana >= minimumKanaCorrect(expected.length)
   const allChecks = current.flatMap(session => session.checks)
   const readings = allChecks.filter(check => check.skill === 'reading' && check.source === 'browser-quiz' && check.itemId === quizId(lesson, 'reading'))
   const listens = allChecks.filter(check => check.skill === 'listening' && check.itemId === quizId(lesson, 'listening'))
@@ -105,10 +115,10 @@ export function lessonResult(lesson: Lesson, candidates: Session[]) {
   const targetCount = Object.keys(marks).length
   const complete = metCount === targetCount
   const studyMinutes = candidates.reduce((sum, session) => sum + totalMinutes(session.minutes), 0)
-  let nextAction = 'Complete the kana and reading checks.'
-  if (complete) nextAction = 'Core checks met. Continue spaced review.'
-  else if (kanaRatio !== null && kanaRatio < 0.6) nextAction = 'Reteach the missed kana and retest.'
-  else if (kanaRatio !== null && !kanaPassed) nextAction = 'Review missed kana, then retest.'
+  let nextAction = 'Pass the kana and reading checks.'
+  if (complete) nextAction = 'Daily assessment passed. Continue spaced review.'
+  else if (kanaRatio !== null && kanaRatio < 0.6) nextAction = 'Review the missed kana, then retake the check.'
+  else if (kanaRatio !== null && !kanaPassed) nextAction = 'Retake the kana check and aim for 80% in a single run.'
   else if (kanaPassed && reading === 'met') nextAction = 'Complete the listening or speaking targets still open.'
   return { complete, marks, metCount, targetCount, bestKana, kanaTotal: expected.length, studyMinutes, nextAction }
 }
@@ -199,6 +209,7 @@ export function deriveState(progress: Progress, today: string) {
     studyMinutes: sessions.reduce((sum, session) => sum + totalMinutes(session.minutes), 0),
     completedLessons: statuses.filter(status => status.complete).length,
     nextLessonId: nextLesson ? lessonId(nextLesson.day) : null,
+    unlockedThrough: nextLesson?.day ?? lessons.at(-1)!.day,
     nextAction: nextLesson ? statuses[nextLesson.day - 1].nextAction : 'Review any due items and use your recent results to plan the next lesson.',
     statuses,
     reviews: items.filter(item => item.due <= today),

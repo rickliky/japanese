@@ -9,6 +9,7 @@ export type Score = 0 | 1 | 2 | 3 | 4
 
 export type Check = {
   itemId: string
+  kanaRun?: { id: string; scope: 'lesson' | 'reference' }
   skill: Skill
   mode: 'recognition' | 'recall' | 'application'
   assistance: Assistance
@@ -112,6 +113,9 @@ export function validateProgress(data: unknown): Progress {
       }
       if (check.source === 'browser-quiz' && (check.score !== undefined || !['kana', 'reading', 'listening'].includes(check.skill))) {
         throw new Error('Browser checks only provide objective kana, reading, or listening results.')
+      }
+      if (check.kanaRun && (check.skill !== 'kana' || check.source !== 'browser-quiz' || check.mode !== 'recognition')) {
+        throw new Error('Only browser kana recognition attempts can belong to a kana run.')
       }
       if (check.score !== undefined && check.score >= 3 && check.assistance !== 'none') {
         throw new Error('Independent rubric scores require no assistance.')

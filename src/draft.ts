@@ -8,6 +8,7 @@ export const kanaSets = ['Taught in this lesson', 'Full hiragana (46)', 'Full ka
 export type KanaSet = typeof kanaSets[number]
 
 export type KanaRun = {
+  id?: string
   set: KanaSet
   deck: { id: string; choices: string[] }[]
   cursor: number
@@ -56,6 +57,7 @@ export function validateDraft(key: string, draft: StudyDraft) {
   })
   const kana = draft.kana
   if (kana !== null && (!kana || !kanaSets.includes(kana.set) || !Array.isArray(kana.deck)
+    || (kana.id !== undefined && (typeof kana.id !== 'string' || !/^kana-[a-f0-9-]{36}$/.test(kana.id)))
     || !Array.isArray(kana.responses) || !Number.isInteger(kana.cursor) || kana.cursor < 0
     || kana.deck.length < 1 || kana.deck.length > 46 || kana.cursor > kana.deck.length
     || kana.responses.length < kana.cursor || kana.responses.length > Math.min(kana.cursor + 1, kana.deck.length)

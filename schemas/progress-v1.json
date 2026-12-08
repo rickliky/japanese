@@ -43,6 +43,15 @@
         "score": { "type": "integer", "minimum": 0, "maximum": 4 },
         "response": { "type": "string", "maxLength": 300 },
         "plays": { "type": "integer", "minimum": 1 },
+        "kanaRun": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "scope"],
+          "properties": {
+            "id": { "$ref": "#/definitions/id" },
+            "scope": { "enum": ["lesson", "reference"] }
+          }
+        },
         "furigana": { "type": "boolean" },
         "notes": { "$ref": "#/definitions/note" }
       }

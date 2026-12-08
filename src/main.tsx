@@ -24,13 +24,13 @@ type State = ReturnType<typeof deriveState>
 type Audio = ReturnType<typeof useJapaneseAudio>
 const lastLesson = lessons[lessons.length - 1]
 
-function latestContinuation(workspace: Workspace | null) {
+function latestContinuation(workspace: Workspace | null, unlockedThrough: number) {
   const drafts = Object.values(workspace?.drafts ?? {})
     .filter(entry => !entry.draft.session.replaces)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   for (const { draft } of drafts) {
     const lesson = lessons.find(lesson => lessonId(lesson.day) === draft.session.lessonId && lesson.version === draft.session.lessonVersion)
-    if (!lesson) continue
+    if (!lesson || lesson.day > unlockedThrough) continue
     const { mode, check } = draft.resume
     return { day: lesson.day, href: lessonPath(lesson, mode, mode === 'check' ? check : undefined) }
   }
@@ -69,7 +69,9 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
 function Home({ state, ready, resume, name }: { state: State; ready: boolean; resume: ReturnType<typeof latestContinuation>; name?: string }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
   const scheduled = lessons.find((_, index) => state.statuses[index].schedule === 'today')
-  const primary = scheduled ?? next
+  const scheduledLocked = scheduled && scheduled.day > state.unlockedThrough
+  const primary = scheduled && !scheduledLocked ? scheduled : next
+  const todayLesson = primary && primary === scheduled
   const overdue = state.statuses.filter(status => status.schedule === 'past' && !status.finished).length
   return <>
     <section className="hero">
@@ -80,7 +82,9 @@ function Home({ state, ready, resume, name }: { state: State; ready: boolean; re
         <div className="actions">
           {resume && <a className="button primary" href={resume.href}>Continue Day {resume.day}</a>}
           {primary && primary.day !== resume?.day
-            ? <a className={`button${resume ? '' : ' primary'}`} href={lessonPath(primary)}>{scheduled ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}</a>
+            ? <a className={`button${resume ? '' : ' primary'}`} href={lessonPath(primary, scheduledLocked ? 'check' : 'study')}>
+              {scheduledLocked ? `Finish Day ${primary.day} assessment` : todayLesson ? `Open today’s lesson · Day ${primary.day}` : state.lastSession ? 'Continue study' : 'Start Day 1'}
+            </a>
             : null}
           {!primary && !resume && <a className="button primary" href="#lessons">Open the roadmap</a>}
           {ready && !state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
@@ -91,14 +95,13 @@ function Home({ state, ready, resume, name }: { state: State; ready: boolean; re
     {ready && <>
       <section className="tiles" aria-label="Study snapshot">
         <div className="panel">
-          <p className="eyebrow">{scheduled ? 'Today’s plan' : 'Next up'}</p>
+          <p className="eyebrow">{todayLesson ? 'Today’s plan' : 'Next up'}</p>
           <h2>{primary ? `Day ${primary.day} · ${primary.title}` : 'Review the published lessons'}</h2>
           {primary && <LessonDate schedule={state.statuses[primary.day - 1]} />}
-          {scheduled ? <DailyProgress schedule={state.statuses[scheduled.day - 1]} /> : <p>{state.nextAction}</p>}
+          {todayLesson ? <DailyProgress schedule={state.statuses[primary.day - 1]} /> : <p>{state.nextAction}</p>}
           {overdue > 0 && <p><a href="#lessons">{overdue} overdue {overdue === 1 ? 'lesson' : 'lessons'} to finish</a></p>}
-          {scheduled && next && next.day !== scheduled.day && <p><a href={lessonPath(next)}>
-            {next.day < scheduled.day ? 'Earlier checks still open' : 'Next lesson after today'} · Day {next.day}
-          </a></p>}
+          {scheduledLocked && <p>Day {scheduled.day} is scheduled today. Pass Day {state.unlockedThrough} to unlock the next lesson.</p>}
+          {todayLesson && next && next.day > primary.day && <p><a href={lessonPath(next)}>Next lesson after today · Day {next.day}</a></p>}
         </div>
         <div className="panel"><p className="eyebrow">Actual study</p><h2>{state.studyMinutes} min</h2><p>{state.completedLessons} of {lessons.length} published lessons met the core checks.</p></div>
         <div className="panel"><p className="eyebrow">Review due</p><h2>{state.reviews.length} items</h2>
@@ -127,13 +130,14 @@ function DailyProgress({ schedule }: { schedule: LessonSchedule }) {
 function LessonIndex({ state }: { state: State }) {
   return <>
     <h1>Lessons and roadmap</h1>
-    <p>Days 1–{lastLesson.day} are ready to use. Use your checks and review results to guide later lessons.</p>
+    <p>Pass and save all four daily checks to unlock the next lesson.</p>
     {!state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
     <div className="tiles">
       {lessons.map(lesson => <article className="panel" key={lesson.day}>
         <p className="eyebrow">Day {lesson.day} · {dailyMinutes} min</p>
         <h2><a href={lessonPath(lesson)}>{lesson.title}</a></h2>
         <LessonDate schedule={state.statuses[lesson.day - 1]} />
+        {lesson.day > state.unlockedThrough && <p className="schedule-badge" data-status="practice">Locked · pass Day {state.unlockedThrough}</p>}
         <p>{lesson.guide.summary}</p>
         <DailyProgress schedule={state.statuses[lesson.day - 1]} />
       </article>)}
@@ -173,13 +177,15 @@ function KanaReference({ audio, preferences, checkLink }: { audio: Audio; prefer
   </>
 }
 
-function Reference({ page, preferences, audio }: { page: 'vocabulary' | 'grammar' | 'conversation'; preferences: Preferences; audio: Audio }) {
+function Reference({ page, preferences, audio, unlockedThrough }: {
+  page: 'vocabulary' | 'grammar' | 'conversation'; preferences: Preferences; audio: Audio; unlockedThrough: number
+}) {
   return <>
     <h1>{{ vocabulary: 'Vocabulary flashcards', grammar: 'Grammar practice', conversation: 'Conversation with a partner' }[page]}</h1>
     <p>{{ vocabulary: 'Recall the Japanese first, then open the flashcards in the lesson check.',
       grammar: 'Start with one pattern at a time and try a new sentence aloud.',
       conversation: 'Prepare your answer, then share the Japanese-only prompts. Ask for one or two concrete observations.' }[page]}</p>
-    <div className="tiles">{lessons.map(lesson => <section className="panel" key={lesson.day}>
+    <div className="tiles">{lessons.filter(lesson => lesson.day <= unlockedThrough).map(lesson => <section className="panel" key={lesson.day}>
       <p className="eyebrow">Day {lesson.day}</p>
       <h2>{page === 'grammar' ? lesson.grammar.title : lesson.title}</h2>
       {page === 'grammar' && <p>{lesson.grammar.explanation}</p>}
@@ -416,9 +422,9 @@ function App() {
   const [page, id, mode, detail] = hash.split('/')
   const checkKind = checkKinds.find(kind => kind === detail) ?? 'kana'
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
-  const resume = latestContinuation(account.workspace)
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
+  const resume = latestContinuation(account.workspace, state.unlockedThrough)
   const revision = page === 'revise' ? currentRecords(progress?.sessions ?? []).find(session => session.id === id) : undefined
   const lesson = lessons.find(entry => lessonId(entry.day) === (revision?.lessonId ?? id) && (!revision || entry.version === revision.lessonVersion))
   const selected = lessons.find(entry => lessonId(entry.day) === state.nextLessonId) ?? lastLesson
@@ -493,6 +499,13 @@ function App() {
     content = null
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
+  } else if (page === 'lesson' && lesson && lesson.day > state.unlockedThrough) {
+    content = ready ? <section className="panel assessment-results">
+      <p className="eyebrow">Prerequisite assessment</p>
+      <h1>Day {lesson.day} is locked</h1>
+      <p>Pass and save all four Day {selected.day} checks to unlock the next lesson. Your study dates and saved attempts are kept.</p>
+      <a className="button primary" href={lessonPath(selected, 'check')}>Go to Day {selected.day} assessment</a>
+    </section> : <p>Checking which lessons you’ve unlocked…</p>
   } else if ((page === 'lesson' || revision) && lesson) {
     const savedSessions = sessionsForLesson(lesson, currentRecords(progress?.sessions ?? [])).filter(session => session.date <= today)
     const key = draftKey({ lessonId: lessonId(lesson.day), lessonVersion: lesson.version, replaces: revision?.id ?? null })
@@ -509,7 +522,7 @@ function App() {
   } else if (page === 'lesson') content = <><h1>Lesson unavailable</h1><p>Days 1–{lastLesson.day} are available in this release.</p><a href="#lessons">Open available lessons</a></>
   else if (page === 'lessons') content = <LessonIndex state={state} />
   else if (page === 'kana') content = <KanaReference audio={audio} preferences={preferences} checkLink={lessonPath(selected, 'check')} />
-  else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} />
+  else if (page === 'vocabulary' || page === 'grammar' || page === 'conversation') content = <Reference page={page} preferences={preferences} audio={audio} unlockedThrough={state.unlockedThrough} />
   else if (page === 'interview') content = <Interview preferences={preferences} audio={audio} profile={account.workspace?.profile} />
   else if (page === 'profile') content = account.userId ? <ProfileForm key={account.userId} profile={account.workspace?.profile} save={async (profile, expected) => {
     await account.change(workspace => {

@@ -107,6 +107,26 @@ test('first lesson advances on objective and oral evidence rather than minutes o
   assert.equal(finishedOnTime.scheduledMinutes, 60)
 })
 
+test('the kana pass uses one taught run and preserves it after a failed retake', () => {
+  const lesson = lessons[0]
+  const expected = kanaFor(lesson)
+  const run = (id: string, scope: 'lesson' | 'reference', wins: number[], items = expected): Check[] =>
+    items.map((item, index) => ({ ...kanaCheck(item.id, wins.includes(index)), kanaRun: { id, scope } }))
+  const records = [
+    ...run('first', 'lesson', [0, 1, 2]),
+    ...run('practice', 'reference', [0, 1, 2, 3, 4]),
+    ...run('partial', 'lesson', [0, 1, 2, 3], expected.slice(0, 4)),
+    ...run('mixed', 'lesson', [3, 4], expected.slice(3)),
+  ]
+  const result = (checks: Check[]) => deriveState(data(makeSession(0, { checks })), date).statuses[0]
+  assert.equal(result(records).bestKana, 3)
+  assert.equal(result(records).marks.kana, 'practice')
+  const retried = [...records, ...run('pass', 'lesson', [0, 1, 2, 3]), ...run('later', 'lesson', [4])]
+  assert.equal(result(retried).bestKana, 4)
+  assert.equal(result(retried).marks.kana, 'met')
+  assert.equal(deriveState(data(makeSession(0, { checks: retried })), date).unlockedThrough, 1)
+})
+
 test('review dates, misses and delayed transfer are evidence-driven', () => {
   const word = 'watashi'
   const success: Check = { itemId: word, skill: 'vocabulary', mode: 'application', score: 4, source: 'self-report', assistance: 'none' }

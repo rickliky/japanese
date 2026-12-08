@@ -5,7 +5,7 @@ import { Checks, ReviewDeck } from './checks.tsx'
 import { draftKey, type CheckKind, type KanaRun } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import { PersonalPractice } from './learner-profile.tsx'
-import { introducedBy, kanaFor, lessonResult, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
+import { introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import type { LearnerProfile } from './profile.ts'
 import { errorMessage, recordId } from './storage.ts'
@@ -65,11 +65,11 @@ function StudyGuide({ lesson, reviewCount }: { lesson: Lesson; reviewCount: numb
       <p className="eyebrow">End-of-lesson target</p>
       <h2>What counts as enough today?</h2>
       <ul className="goal-list">
-        <li>Recognize at least <strong>{Math.ceil(kana * kanaPassRatio)} of {kana}</strong> new kana and get the reading check right.</li>
+        <li>Recognize at least <strong>{minimumKanaCorrect(kana)} of {kana}</strong> new kana in one attempt and get the reading check right.</li>
         <li>Understand one spoken prompt. A repeat or brief help is fine.</li>
         <li>{lesson.guide.expectations.speaking.focus}</li>
       </ul>
-      <p><strong>Finish the day:</strong> meet all four assessment targets and save {dailyMinutes} minutes of actual practice.</p>
+      <p><strong>Unlock the next lesson:</strong> pass and save all four checks. The daily study goal also includes {dailyMinutes} minutes of actual practice.</p>
       <a href={lessonPath(lesson, 'check')}>Open daily assessment</a>
     </section>
   </>
@@ -362,12 +362,14 @@ const practiceSection: Record<CheckKind, Activity> = {
   kana: 'kana', vocabulary: 'vocabulary', grammar: 'grammar', listening: 'listening', reading: 'interview',
 }
 
-const assessmentLabels = { met: 'Met', practice: 'Needs practice', unassessed: 'Not assessed' }
+const assessmentLabels = { met: 'Passed', practice: 'Retake required', unassessed: 'Not assessed' }
 
-function DailyResults({ lesson, assessment, hasDraft }: { lesson: Lesson; assessment: DailyAssessment; hasDraft: boolean }) {
+function DailyResults({ lesson, assessment, hasDraft, active }: {
+  lesson: Lesson; assessment: DailyAssessment; hasDraft: boolean; active: CheckKind | 'log'
+}) {
   const { marks, metCount, targetCount, kanaTotal, bestKana, studyMinutes } = assessment
   const targets = {
-    kana: `${Math.ceil(kanaTotal * kanaPassRatio)} of ${kanaTotal} taught kana${bestKana === null ? '' : ` · best complete score ${bestKana}/${kanaTotal}`}`,
+    kana: `${minimumKanaCorrect(kanaTotal)} of ${kanaTotal} taught kana in one run (${Math.round(kanaPassRatio * 100)}% minimum)${bestKana === null ? '' : ` · best complete score ${bestKana}/${kanaTotal}`}`,
     reading: 'Correctly answer the lesson’s reading check.',
     listening: 'Understand the spoken prompt. A repeat is allowed.',
     speaking: `${lesson.guide.expectations.speaking.focus} Record a result of ${supportedPassScore}/4 or higher in Session log.`,
@@ -375,14 +377,22 @@ function DailyResults({ lesson, assessment, hasDraft }: { lesson: Lesson; assess
   return <section className="panel assessment-results" aria-labelledby="assessment-results-title">
     <p className="eyebrow">Daily assessment</p>
     <h2 id="assessment-results-title">Did you meet today’s targets?</h2>
+    <p><strong>{assessment.complete ? 'Assessment passed' : 'Pass all four checks to advance'}</strong>.
+      {' '}{assessment.complete && hasDraft ? 'Save the session to update lesson access.' : !assessment.complete ? 'Keep your passes and retake only the checks you missed.' : 'Your passing results are recorded.'}</p>
     <p role="status"><strong>{metCount} of {targetCount} targets met</strong> · {studyMinutes}/{dailyMinutes} study minutes recorded for this lesson</p>
     <dl className="assessment-list">
       {(Object.keys(marks) as (keyof typeof marks)[]).map(skill => <div key={skill}>
         <dt>{skillLabels[skill]}</dt>
-        <dd><span className="schedule-badge" data-status={marks[skill]}>{assessmentLabels[marks[skill]]}</span> <span>{targets[skill]}</span></dd>
+        <dd><span className="schedule-badge" data-status={marks[skill]}>{assessmentLabels[marks[skill]]}</span> <span>{targets[skill]}</span>
+          {marks[skill] !== 'met' && active !== (skill === 'speaking' ? 'log' : skill) && <div>
+            <a href={skill === 'speaking' ? lessonPath(lesson, 'log') : lessonPath(lesson, 'check', skill)}>
+              {marks[skill] === 'practice' ? 'Retake' : 'Open'} {skill} check
+            </a>
+          </div>}
+        </dd>
       </div>)}
     </dl>
-    <p className="muted">{hasDraft ? 'These results include your unsaved draft. Save the session to update your progress.' : 'Vocabulary, grammar and interview attempts also go in your log and guide what to review.'}</p>
+    <p className="muted">{hasDraft ? 'You can save your work before passing, then come back to retake a check.' : 'Vocabulary, grammar and interview practice guide what to review.'}</p>
   </section>
 }
 
@@ -423,9 +433,9 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
     ...current, kana, resume,
     session: check ? { ...current.session, checks: [...current.session.checks, check] } : current.session,
   }))
+  const assessment = lessonResult(lesson, [...savedSessions.filter(session => session.id !== draft.id), draft])
   const results = mode !== 'study' && !revision
-    ? <DailyResults lesson={lesson} hasDraft={workspace.hasDraft}
-      assessment={lessonResult(lesson, [...savedSessions.filter(session => session.id !== draft.id), draft])} />
+    ? <DailyResults lesson={lesson} hasDraft={workspace.hasDraft} active={mode === 'log' ? 'log' : checkKind} assessment={assessment} />
     : null
   return <>
     <section className={`lesson-cover${mode === 'study' ? '' : ' lesson-cover-compact'}`}>
@@ -456,7 +466,7 @@ export function LessonView({ lesson, mode, checkKind, preferences, audio, review
     {mode === 'study' && <LessonStudy lesson={lesson} preferences={preferences} audio={audio} reviewIds={reviewIds} record={record} profile={profile} />}
     {mode === 'check' && <>
       <Checks lesson={lesson} preferences={preferences} audio={audio} record={record} kind={checkKind}
-        run={workspace.draft.kana} changeKana={changeKana} recorded={draft.checks} linkTo={kind => lessonPath(lesson, 'check', kind)} />
+        run={workspace.draft.kana} changeKana={changeKana} recorded={draft.checks} marks={assessment.marks} linkTo={kind => lessonPath(lesson, 'check', kind)} />
       {results}
       <div className="actions">
         <a className="button" href={lessonPath(lesson, 'study', practiceSection[checkKind])} onClick={audio.stop}>Back to this activity</a>

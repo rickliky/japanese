@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { kanaItems, type kanaRows } from '../content/kana.ts'
 import { grammarId, type Lesson } from '../content/lessons.ts'
 import { checkKinds, kanaSets, type CheckKind, type KanaRun, type KanaSet } from './draft.ts'
-import { kanaFor, quizId, reviewItems, shuffled } from './learning.ts'
+import { kanaFor, minimumKanaCorrect, quizId, reviewItems, shuffled, type DailyAssessment } from './learning.ts'
 import { AudioButtons, Japanese, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
 import type { Assistance, Check } from './progress.ts'
 import { StudyFocus } from './study-focus.tsx'
@@ -17,12 +17,12 @@ function randomRun(set: KanaSet, items: Kana[]): KanaRun {
     const alternatives = kanaItems.filter(candidate => candidate.script === question.script && candidate.id !== question.id)
     return { id: question.id, choices: shuffled([question, ...shuffled(alternatives).slice(0, 4)]).map(choice => choice.reading) }
   })
-  return { set, deck, cursor: 0, responses: [] }
+  return { id: `kana-${crypto.randomUUID()}`, set, deck, cursor: 0, responses: [] }
 }
 
 const kanaById = new Map(kanaItems.map(item => [item.id, item]))
 
-function KanaQuiz({ run, items, change }: { run: KanaRun; items: Kana[]; change: ChangeKana }) {
+function KanaQuiz({ run, items, change, alreadyPassed }: { run: KanaRun; items: Kana[]; change: ChangeKana; alreadyPassed: boolean }) {
   const { deck, cursor, responses } = run
   const question = deck[cursor]
   const item = question && kanaById.get(question.id)
@@ -33,11 +33,17 @@ function KanaQuiz({ run, items, change }: { run: KanaRun; items: Kana[]; change:
       const entry = kanaById.get(id)
       return entry && responses[index] !== entry.reading ? [entry] : []
     })
+    const correct = deck.length - missed.length
+    const taught = run.set === kanaSets[0]
+    const passed = correct >= minimumKanaCorrect(deck.length)
+    const needsRetake = taught && !passed && !alreadyPassed
     return <>
-      <h3>{deck.length - missed.length}/{deck.length} correct</h3>
+      <h3>{correct}/{deck.length} correct</h3>
+      {taught && <p role="status"><strong>{passed ? 'Kana passed' : alreadyPassed ? 'Earlier kana pass kept' : 'Kana retake required'}</strong>
+        {' '}· need {minimumKanaCorrect(deck.length)} of {deck.length} in one run</p>}
       <p>{missed.length ? <>Review: {missed.map(question => `${question.glyph} (${question.reading})`).join(' · ')}</> : 'All items recognized in this check.'}</p>
       <p className="muted">Save the study session to keep these attempts in progress.</p>
-      <button type="button" onClick={() => change(randomRun(run.set, items))}>Retake kana check</button>
+      <button className={needsRetake ? 'primary' : undefined} type="button" onClick={() => change(randomRun(run.set, items))}>Retake kana check</button>
     </>
   }
 
@@ -50,6 +56,7 @@ function KanaQuiz({ run, items, change }: { run: KanaRun; items: Kana[]; change:
         change({ ...run, responses: [...responses, choice] }, {
           itemId: item.id, skill: 'kana', mode: 'recognition', assistance: 'none',
           correct: choice === item.reading, response: choice, source: 'browser-quiz',
+          ...(run.id && { kanaRun: { id: run.id, scope: run.set === kanaSets[0] ? 'lesson' : 'reference' } }),
         })
       }}>{choice}</button>)}
     </div>
@@ -62,14 +69,15 @@ function KanaQuiz({ run, items, change }: { run: KanaRun; items: Kana[]; change:
   </>
 }
 
-function Comprehension({ lesson, skill, preferences, audio, record, previous }: {
-  lesson: Lesson; skill: 'reading' | 'listening'; preferences: Preferences; audio: Audio; record: RecordCheck; previous?: Check
+function Comprehension({ lesson, skill, preferences, audio, record, previous, alreadyPassed }: {
+  lesson: Lesson; skill: 'reading' | 'listening'; preferences: Preferences; audio: Audio; record: RecordCheck; previous?: Check; alreadyPassed: boolean
 }) {
   const question = lesson[skill]
-  const [choices] = useState(() => shuffled(question.choices))
+  const [choices, setChoices] = useState(() => shuffled(question.choices))
   const [answer, setAnswer] = useState<string | null>(previous?.response ?? null)
   const [plays, setPlays] = useState(0)
   const listening = skill === 'listening'
+  const needsRetake = answer !== question.choices[0] && !alreadyPassed
 
   return <>
     <p>{listening ? 'Listen without the transcript. Choose the meaning you heard.' : 'Read the Japanese and choose its meaning.'}</p>
@@ -87,9 +95,16 @@ function Comprehension({ lesson, skill, preferences, audio, record, previous }: 
       }}>{choice}</button>)}
     </div>
     {answer !== null && <div role="status">
-      <p>{answer === question.choices[0] ? 'Correct.' : `Answer: ${question.choices[0]}`}</p>
+      <p>{answer === question.choices[0] ? <strong>Passed.</strong> : <>
+        <strong>{needsRetake ? 'Retake required.' : 'Earlier pass kept.'}</strong> Review the meaning: {question.choices[0]}
+      </>}</p>
       {listening && <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>}
-      <button type="button" onClick={() => { setAnswer(null); setPlays(0) }}>Try again</button>
+      <button className={needsRetake ? 'primary' : undefined} type="button" onClick={() => {
+        audio.stop()
+        setAnswer(null)
+        setPlays(0)
+        setChoices(shuffled(question.choices))
+      }}>{needsRetake ? `Retake ${skill} check` : 'Practise again'}</button>
     </div>}
   </>
 }
@@ -152,9 +167,9 @@ export function ReviewDeck({ ids, record, preferences, audio }: { ids: string[];
   </>
 }
 
-export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, changeKana, recorded }: {
+export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, changeKana, recorded, marks }: {
   lesson: Lesson; preferences: Preferences; audio: Audio; record: RecordCheck; kind: CheckKind; linkTo: (kind: CheckKind) => string
-  run: KanaRun | null; changeKana: ChangeKana; recorded: Check[]
+  run: KanaRun | null; changeKana: ChangeKana; recorded: Check[]; marks: DailyAssessment['marks']
 }) {
   const [selected, chooseSet] = useState<KanaSet>(kanaSets[0])
   const set = run?.set ?? selected
@@ -169,7 +184,7 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, 
 
   return <section className="panel">
     <h2>Daily check</h2>
-    <p>Kana, reading, listening and speaking count toward finishing the day. Vocabulary and grammar are recall practice. Record speaking in the session log.</p>
+    <p>Pass <strong>all four</strong> required checks and save the session to unlock the next day. Vocabulary and grammar are recall practice. Record speaking in the session log.</p>
     <nav className="actions" aria-label="Check type">
       {checkKinds.map(name => <a key={name} className="button capitalize" href={linkTo(name)} aria-current={kind === name ? 'page' : undefined} onClick={audio.stop}>{name}</a>)}
     </nav>
@@ -185,11 +200,11 @@ export function Checks({ lesson, preferences, audio, record, kind, linkTo, run, 
           {kanaSets.map(name => <option key={name}>{name}</option>)}
         </select>
       </label>
-      {run ? <KanaQuiz run={run} items={items} change={changeKana} /> : <button type="button" onClick={() => changeKana(randomRun(set, items))}>Start randomized kana check</button>}
+      {run ? <KanaQuiz run={run} items={items} change={changeKana} alreadyPassed={marks.kana === 'met'} /> : <button type="button" onClick={() => changeKana(randomRun(set, items))}>Start randomized kana check</button>}
     </>}
     {(kind === 'reading' || kind === 'listening') &&
       <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record}
-        previous={recorded.findLast(check => check.itemId === quizId(lesson, kind) && check.source === 'browser-quiz')} />}
+        previous={recorded.findLast(check => check.itemId === quizId(lesson, kind) && check.source === 'browser-quiz')} alreadyPassed={marks[kind] === 'met'} />}
     {kind === 'vocabulary' && (word
       ? <>
         <span className="priority-tag">{priority.has(word) ? 'Focus word' : 'Extra practice'}</span>
