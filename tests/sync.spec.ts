@@ -105,6 +105,23 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
   try {
     await addMock(second)
     const desktop = await second.newPage()
+    await desktop.addInitScript(() => {
+      const played: { text: string; local: boolean }[] = []
+      Reflect.set(window, 'personalPlayback', played)
+      const voices = [
+        { name: 'Network Japanese', voiceURI: 'test-network', lang: 'ja-JP', localService: false },
+        { name: 'On-device Japanese', voiceURI: 'test-local', lang: 'ja-JP', localService: true },
+      ]
+      const synth = Object.assign(new EventTarget(), {
+        getVoices: () => voices,
+        speak(utterance: SpeechSynthesisUtterance) {
+          played.push({ text: utterance.text, local: utterance.voice?.localService ?? false })
+        },
+        cancel() {},
+      })
+      Object.defineProperty(window, 'speechSynthesis', { value: synth })
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(public text: string) {} } })
+    })
     await desktop.goto('./')
     await signIn(desktop)
     await expect(desktop).toHaveURL(/#lesson\/day-001\/check\/kana$/)
@@ -135,6 +152,13 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
     const speaking = desktop.getByRole('region', { name: 'Speaking practice' })
     await speaking.getByText('Your introduction', { exact: true }).click()
     await expect(speaking.getByText('テスト', { exact: true })).toBeVisible()
+    await speaking.getByRole('button', { name: 'Listen slowly: your own name answer' }).click()
+    await desktop.getByRole('region', { name: 'Interview practice and wrap-up' }).getByText('Your introduction', { exact: true }).click()
+    await desktop.getByRole('region', { name: 'Interview practice and wrap-up' }).getByRole('button', { name: 'Listen slowly: your own name answer' }).click()
+    expect(await desktop.evaluate(() => Reflect.get(window, 'personalPlayback'))).toEqual([
+      { text: '私はテストです。', local: true },
+      { text: '私はテストです。', local: true },
+    ])
     await desktop.getByRole('link', { name: 'Study profile' }).click()
     await expect(desktop.getByLabel('Person 1 name')).toHaveValue('Example Relative')
     await desktop.getByRole('button', { name: 'Sign out', exact: true }).click()

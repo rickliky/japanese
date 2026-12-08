@@ -3,7 +3,7 @@ import { blocks, dailyMinutes, kanaPassRatio, rubric, skillLabels, sourceLabels,
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
 import { CheckExercise, GuidedNamePractice, ReviewDeck } from './checks.tsx'
 import { checkKinds, draftKey, type CheckKind, type KanaRun, type StudyActivity, type StudyDraft } from './draft.ts'
-import { AudioButtons, Japanese, PhraseView, PronunciationButton, type Audio, type Preferences } from './japanese.tsx'
+import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { PersonalPractice } from './learner-profile.tsx'
 import { completedStudySteps, currentIntroductionId, introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
@@ -231,8 +231,11 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo }: {
       <p className="muted">Use the audio to practise listening and shadowing. Ask a partner for feedback on your own pronunciation.</p>
     </ActivitySection>
     <ActivitySection activity="speaking" title="Speaking practice" {...sectionProps}>
-      <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} />
       <p>{lesson.speaking}</p>
+      <h3>What to say</h3>
+      <p>Play each example slowly and copy it aloud. The text is there if you want to follow along.</p>
+      <SpeakingModels lesson={lesson} preferences={preferences} audio={audio} />
+      <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} audio={audio} />
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <FriendSheet lesson={lesson} />
       <InlineCheck kind="speaking" label="Speaking check" mark={marks.speaking}>
@@ -267,15 +270,32 @@ export function FriendSheet({ lesson }: { lesson: Lesson }) {
   </details>
 }
 
+function SpeakingModels({ lesson, preferences, audio }: { lesson: Lesson; preferences: Preferences; audio: Audio }) {
+  return <div className="phrase-grid">{lesson.speakingModels.map(({ label, phrase }) => <div key={label}>
+    <h4>{label}</h4>
+    <PhraseView phrase={phrase} preferences={preferences} audio={audio} audioSubject={label} />
+  </div>)}</div>
+}
+
 export function InterviewPrompt({ lesson, preferences, audio, profile }: { lesson: Lesson; preferences: Preferences; audio: Audio; profile?: LearnerProfile }) {
   const question = interviewBank[lesson.interviewId]
   return <>
+    <h3>Interview question</h3>
     <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>
     {preferences.english && <p>{question.english}</p>}
-    <PronunciationButton audio={audio} text={question.japanese} />
-    <p>Answer in 10–15 seconds using only true facts. If the prompt is a repair phrase, practise saying it politely after an unclear question.</p>
-    {lesson.day === 1 && <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} />}
-    <details><summary>Show a short model after your attempt</summary><PhraseView phrase={lesson.interviewModel} preferences={preferences} audio={audio} /></details>
+    <AudioButtons audio={audio} text={question.japanese} subject="interview question" />
+    <h3>Your answer</h3>
+    <p>{lesson.day === 1
+      ? 'Start with two short lines: your name and where you’re from. Listen and repeat, then use your own details.'
+      : 'Listen to the example, repeat it, then give one answer that’s true for you.'}</p>
+    {lesson.day === 1 ? <>
+      <SpeakingModels lesson={lesson} preferences={preferences} audio={audio} />
+      <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} audio={audio} />
+      <details>
+        <summary>Optional: hear the full introduction with greetings</summary>
+        <PhraseView phrase={lesson.interviewModel} preferences={preferences} audio={audio} audioSubject="full example introduction" />
+      </details>
+    </> : <PhraseView phrase={lesson.interviewModel} preferences={preferences} audio={audio} audioSubject="example interview answer" />}
   </>
 }
 

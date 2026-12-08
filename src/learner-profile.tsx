@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { Lesson } from '../content/lessons.ts'
-import { Japanese, type Preferences } from './japanese.tsx'
+import { AudioButtons, Japanese, type Audio, type Preferences } from './japanese.tsx'
 import { blankPerson, emptyProfile, maxFamiliarPeople, profileFieldLimit, relationships, validateProfile, type LearnerProfile, type Relationship } from './profile.ts'
 import { errorMessage } from './storage.ts'
 
@@ -82,28 +82,41 @@ export function ProfileForm({ profile, save }: { profile?: LearnerProfile; save:
   </section>
 }
 
-export function PersonalPractice({ day, profile, preferences }: { day: Lesson['day']; profile?: LearnerProfile; preferences: Preferences }) {
+export function PersonalPractice({ day, profile, preferences, audio }: {
+  day: Lesson['day']; profile?: LearnerProfile; preferences: Preferences; audio: Audio
+}) {
   if (!profile) return null
   const name = profile.japaneseName || profile.name
   if (day === 1 && (name || profile.origin)) return <details className="inset">
     <summary>Your introduction</summary>
-    <p>Try saying it once before reading the model. Start with just your name and where you’re from.</p>
-    {name && <p className="jp" lang="ja"><Japanese text="私{わたし}は" furigana={preferences.furigana} /><span dir="auto">{name}</span>です。</p>}
-    {profile.origin && <p className="jp" lang="ja"><span dir="auto">{profile.origin}</span><Japanese text="出身{しゅっしん}です。" furigana={preferences.furigana} /></p>}
+    <p>Play each line, then say it aloud. Your name and where you’re from are enough.</p>
+    {name && <>
+      <p className="jp" lang="ja"><Japanese text="私{わたし}は" furigana={preferences.furigana} /><bdi>{name}</bdi>です。</p>
+      <AudioButtons audio={audio} text={`私は${name}です。`} subject="your own name answer" localOnly />
+    </>}
+    {profile.origin && <>
+      <p className="jp" lang="ja"><bdi>{profile.origin}</bdi><Japanese text="出身{しゅっしん}です。" furigana={preferences.furigana} /></p>
+      <AudioButtons audio={audio} text={`${profile.origin}出身です。`} subject="your own origin answer" localOnly />
+    </>}
   </details>
   if (day === 2 && profile.residence) return <details className="inset">
     <summary>Practise with your city</summary>
     <p>Say where you live, then answer the work question with a place that’s true for you.</p>
     <p className="jp" lang="ja"><span dir="auto">{profile.residence}</span><Japanese text="に住{す}んでいます。" furigana={preferences.furigana} /></p>
+    <AudioButtons audio={audio} text={`${profile.residence}に住んでいます。`} subject="where you live" localOnly />
   </details>
   if (day === 3 && profile.people.length) return <details className="inset">
     <summary>Practise with familiar names</summary>
     <p>Pick someone to introduce using の. Then make up a sentence with も using a fictional detail.</p>
     <ul>{profile.people.map((person, index) => {
       const [label, japanese] = relationships[person.relationship]
+      const personalName = person.japaneseName || person.name
       return <li key={index}>
         <strong>{person.name || person.japaneseName}</strong> · {label}
-        {japanese && <div lang="ja">{japanese}の<span dir="auto">{person.japaneseName || person.name}</span>です。</div>}
+        {japanese && <>
+          <div lang="ja">{japanese}の<bdi>{personalName}</bdi>です。</div>
+          <AudioButtons audio={audio} text={`${japanese}の${personalName}です。`} subject={`your example for person ${index + 1}`} localOnly />
+        </>}
       </li>
     })}</ul>
   </details>

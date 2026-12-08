@@ -7,6 +7,13 @@ export type StudyExpectation = { focus: string; enough: string; later: string }
 const alexIntroduction: Phrase = [
   '私{わたし}はアレックスです。', 'Watashi wa Arekkusu desu.', 'I’m Alex. Substitute your own name.', '我係 Alex。',
 ]
+const hongKongOrigin: Phrase = [
+  '香港{ほんこん}出身{しゅっしん}です。', 'Honkon shusshin desu.', 'I’m from Hong Kong. Substitute your own origin.', '我來自香港。',
+]
+const yokohamaHome: Phrase = ['横浜{よこはま}に住{す}んでいます。', 'Yokohama ni sunde imasu.', 'I live in Yokohama.', '我住喺橫濱。']
+const tokyoWork: Phrase = ['東京{とうきょう}で働{はたら}いています。', 'Tōkyō de hataraite imasu.', 'I work in Tokyo.', '我喺東京返工。']
+const sisterIsAlsoAStudent: Phrase = ['姉{あね}も学生{がくせい}です。', 'Ane mo gakusei desu.', 'My older sister is a student too.', '我家姐都係學生。']
+const introduceFriend: Phrase = ['私{わたし}の友達{ともだち}です。', 'Watashi no tomodachi desu.', 'This is my friend.', '呢位係我朋友。']
 
 export type Lesson = {
   day: number
@@ -28,6 +35,7 @@ export type Lesson = {
   reading: Question
   listening: Question
   speaking: string
+  speakingModels: readonly { label: string; phrase: Phrase }[]
   friendTopic: string
   friendQuestions: string[]
   interviewId: string
@@ -82,7 +90,7 @@ export const lessons: Lesson[] = [
     phrases: [
       ['はじめまして。', 'Hajimemashite.', 'Nice to meet you.', '初次見面。'],
       alexIntroduction,
-      ['香港{ほんこん}出身{しゅっしん}です。', 'Honkon shusshin desu.', 'I’m from Hong Kong. Substitute your own origin.', '我來自香港。'],
+      hongKongOrigin,
       ['よろしくお願{ねが}いします。', 'Yoroshiku onegaishimasu.', 'Pleased to meet you. A polite closing to an introduction.', '請多多指教。'],
     ],
     grammar: {
@@ -94,7 +102,8 @@ export const lessons: Lesson[] = [
     },
     reading: { japanese: '私{わたし}はアレックスです。　香港{ほんこん}出身{しゅっしん}です。', choices: ['I’m Alex and I’m from Hong Kong.', 'I’m from Japan and I work in Hong Kong.', 'I live in Hong Kong and I’m studying Japanese.'] },
     listening: { japanese: 'どちらの出身{しゅっしん}ですか。', choices: ['Where are you from?', 'What is your name?', 'What kind of work do you do?'] },
-    speaking: 'Answer the two questions in either order. If you’re comfortable, add はじめまして at the start and よろしくお願いします at the end. The question about where you live is a Day 2 preview.',
+    speaking: 'Repeat the two short answers, then swap in your own name and where you’re from. Answer the same two questions with a partner or voice tutor. Save the question about where you live for Day 2.',
+    speakingModels: [{ label: 'Say your name', phrase: alexIntroduction }, { label: 'Say where you’re from', phrase: hongKongOrigin }],
     friendTopic: '名前と出身',
     friendQuestions: ['お名前は何ですか？', 'どちらの出身ですか？', 'どこに住んでいますか？（余裕があれば）'],
     interviewId: 'intro',
@@ -127,10 +136,7 @@ export const lessons: Lesson[] = [
       ['kaisha', '会社{かいしゃ}', 'kaisha', 'company', '公司'],
       ['doko', 'どこ', 'doko', 'where', '邊度'],
     ],
-    phrases: [
-      ['横浜{よこはま}に住{す}んでいます。', 'Yokohama ni sunde imasu.', 'I live in Yokohama.', '我住喺橫濱。'],
-      ['東京{とうきょう}で働{はたら}いています。', 'Tōkyō de hataraite imasu.', 'I work in Tokyo.', '我喺東京返工。'],
-    ],
+    phrases: [yokohamaHome, tokyoWork],
     grammar: {
       title: 'Place に住んでいます / place で働いています',
       explanation: 'Learn these two chunks as units. に marks the place you live in with 住んでいます; で marks the place where the action 働いています happens. Cantonese 喺 can cover both situations. Keep the two Japanese particles distinct.',
@@ -140,6 +146,7 @@ export const lessons: Lesson[] = [
     reading: { japanese: '横浜{よこはま}に住{す}んでいます。', choices: ['I live in Yokohama.', 'I work in Yokohama.', 'I’m from Yokohama.'] },
     listening: { japanese: 'どこで働{はたら}いていますか。', choices: ['Where do you work?', 'Where are you from?', 'Where do you live?'] },
     speaking: 'Say both answers with real places, then swap in fictional cities. Have your partner ask where you live or work in random order. Listen for 住んでいます versus 働いています, then answer without the model.',
+    speakingModels: [{ label: 'Say where you live', phrase: yokohamaHome }, { label: 'Say where you work', phrase: tokyoWork }],
     friendTopic: '住んでいる場所と働いている場所',
     friendQuestions: ['どこに住んでいますか？', 'どこで働いていますか？', '横浜に住んでいますか？'],
     interviewId: 'work',
@@ -174,7 +181,7 @@ export const lessons: Lesson[] = [
     ],
     phrases: [
       ['私{わたし}の家族{かぞく}です。', 'Watashi no kazoku desu.', 'This is my family.', '呢啲係我嘅屋企人。'],
-      ['姉{あね}も学生{がくせい}です。', 'Ane mo gakusei desu.', 'My older sister is a student too.', '我家姐都係學生。'],
+      sisterIsAlsoAStudent,
     ],
     grammar: {
       title: 'Noun の noun / noun も',
@@ -183,8 +190,9 @@ export const lessons: Lesson[] = [
       answer: ['友達{ともだち}も学生{がくせい}です。', 'Tomodachi mo gakusei desu.', 'My friend is a student too.', '我朋友都係學生。'],
     },
     reading: { japanese: '兄{あに}も学生{がくせい}です。', choices: ['My older brother is a student too.', 'My friend is a student.', 'This is my older sister.'] },
-    listening: { japanese: '私{わたし}の友達{ともだち}です。', choices: ['This is my friend.', 'I’m a student too.', 'This is my family.'] },
-    speaking: 'Introduce an imaginary person with 私の友達です. Make two imaginary people students: say the first sentence with は and the second with も. If you have time, answer a question about where you live without the model.',
+    listening: { japanese: introduceFriend[0], choices: ['This is my friend.', 'I’m a student too.', 'This is my family.'] },
+    speaking: 'Introduce an imaginary person with の, then use も to say someone is also a student. If you have time, answer a question about where you live without the model.',
+    speakingModels: [{ label: 'Introduce a friend', phrase: introduceFriend }, { label: 'Say someone is a student too', phrase: sisterIsAlsoAStudent }],
     friendTopic: '家族や友達の紹介（架空の設定でも可）',
     friendQuestions: ['この人は誰ですか？', 'お兄さんも学生ですか？', 'ご家族はどこに住んでいますか？（余裕があれば）'],
     interviewId: 'why',

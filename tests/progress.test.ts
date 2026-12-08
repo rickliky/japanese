@@ -37,7 +37,7 @@ test('content has both complete modern kana sets and publishes Days 1–3', () =
   assert.equal(kanaFor(lessons[2]).map(item => item.glyph).join(''), 'さしすせそ')
 })
 
-test('kana share consistent speech across scripts and listening prompts have two recordings', () => {
+test('kana share consistent speech and listening and answer models have two recordings', () => {
   const audio: Record<string, { natural: string; slow?: string }> = clips
   for (const item of kanaItems) {
     assert.ok(audio[item.glyph]?.natural, item.glyph)
@@ -48,9 +48,12 @@ test('kana share consistent speech across scripts and listening prompts have two
     for (const japanese of [...lesson.vocabulary.map(([, jp]) => jp), ...lesson.phrases.map(([jp]) => jp)]) {
       assert.ok(audio[japaneseText(japanese)]?.natural, japanese)
     }
-    const clip = audio[japaneseText(lesson.listening.japanese)]
-    assert.ok(clip?.natural && clip.slow)
-    assert.notEqual(clip.natural, clip.slow)
+    const recordedModels = [lesson.listening.japanese, lesson.interviewModel[0], ...lesson.speakingModels.map(({ phrase }) => phrase[0])]
+    for (const japanese of recordedModels) {
+      const clip = audio[japaneseText(japanese)]
+      assert.ok(clip?.natural && clip.slow, japanese)
+      assert.notEqual(clip.natural, clip.slow)
+    }
   }
 })
 

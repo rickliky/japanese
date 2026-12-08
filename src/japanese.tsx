@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { japaneseText, type Phrase } from '../content/lessons.ts'
 import studyAudio from '../content/study-audio.json'
 
@@ -16,8 +16,8 @@ export function Japanese({ text, furigana = true }: { text: string; furigana?: b
   return <span lang="ja">{parts}{text.slice(cursor)}</span>
 }
 
-export function PhraseView({ phrase: [jp, romaji, english, cantonese], preferences, audio, priority = false }: {
-  phrase: Phrase; preferences: Preferences; audio?: Audio; priority?: boolean
+export function PhraseView({ phrase: [jp, romaji, english, cantonese], preferences, audio, priority = false, audioSubject }: {
+  phrase: Phrase; preferences: Preferences; audio?: Audio; priority?: boolean; audioSubject?: string
 }) {
   return <div className={`phrase${priority ? ' phrase-priority' : ''}`}>
     {priority && <span className="priority-tag">Focus word</span>}
@@ -25,12 +25,15 @@ export function PhraseView({ phrase: [jp, romaji, english, cantonese], preferenc
     {preferences.romaji && <div className="muted">{romaji}</div>}
     {preferences.english && <div>{english}</div>}
     {preferences.cantonese && <div lang="zh-Hant">{cantonese}</div>}
-    {audio && <PronunciationButton audio={audio} text={jp} />}
+    {audio && (audioSubject
+      ? <AudioButtons audio={audio} text={jp} subject={audioSubject} />
+      : <PronunciationButton audio={audio} text={jp} />)}
   </div>
 }
 
 type Pace = 'natural' | 'slow'
 type Playback = { cancel: () => void }
+type PlayOptions = { pace?: Pace; onHeard?: () => void; localOnly?: boolean; owner?: string }
 const clips: Record<string, { natural: string; slow?: string }> = studyAudio
 const clipFor = (text: string) => Object.hasOwn(clips, text) ? clips[text] : undefined
 
@@ -41,8 +44,11 @@ export function useJapaneseAudio() {
   const [selected, selectVoice] = useState('')
   const [error, setError] = useState('')
   const voice = voices.find(entry => entry.voiceURI === selected) ?? voices.find(entry => entry.lang === 'ja-JP') ?? voices[0]
+  // Personalised sentences may only use on-device synthesis.
+  const localVoice = voice?.localService ? voice : voices.find(entry => entry.localService && entry.lang === 'ja-JP') ?? voices.find(entry => entry.localService)
   const playing = useRef<Playback | null>(null)
   const [active, setActive] = useState(false)
+  const [audioOwner, setAudioOwner] = useState<string>()
 
   useEffect(() => {
     const update = () => setVoices(japaneseVoices())
@@ -55,13 +61,14 @@ export function useJapaneseAudio() {
     }
   }, [synth])
 
-  function canPlay(text: string) {
-    return !!clipFor(japaneseText(text)) || (!!voice && typeof SpeechSynthesisUtterance === 'function')
+  function canPlay(text: string, localOnly = false) {
+    return !!clipFor(japaneseText(text)) || (!!(localOnly ? localVoice : voice) && typeof SpeechSynthesisUtterance === 'function')
   }
 
-  function play(text: string, pace: Pace = 'natural', onHeard?: () => void) {
+  function play(text: string, { pace = 'natural', onHeard, localOnly = false, owner }: PlayOptions = {}) {
     stop()
     setError('')
+    setAudioOwner(owner)
     const japanese = japaneseText(text)
     const clip = clipFor(japanese)
 
@@ -92,11 +99,12 @@ export function useJapaneseAudio() {
       void player.play().catch(failed)
       return
     }
-    if (!synth || !voice || typeof SpeechSynthesisUtterance !== 'function') return
+    const playbackVoice = localOnly ? localVoice : voice
+    if (!synth || !playbackVoice || typeof SpeechSynthesisUtterance !== 'function') return
     const utterance = new SpeechSynthesisUtterance(japanese)
     const playback = { cancel: () => synth.cancel() }
-    utterance.voice = voice
-    utterance.lang = voice.lang
+    utterance.voice = playbackVoice
+    utterance.lang = playbackVoice.lang
     utterance.rate = pace === 'slow' ? 0.82 : 1
     utterance.onend = () => complete(playback)
     utterance.onerror = () => complete(playback, 'The device’s Japanese voice couldn’t play. You can retry or use a friend for this check.')
@@ -112,7 +120,7 @@ export function useJapaneseAudio() {
     setActive(false)
   }
 
-  return { voices, voice, selectVoice, canPlay, play, stop, active, error }
+  return { voices, voice, selectVoice, canPlay, play, stop, active, error, audioOwner }
 }
 
 export type Audio = ReturnType<typeof useJapaneseAudio>
@@ -122,14 +130,23 @@ export function PronunciationButton({ audio, text }: { audio: Audio; text: strin
   return <button className="phrase-pronunciation" type="button" aria-label={`Listen to ${japaneseText(text)}`} onClick={() => audio.play(text)}>Listen</button>
 }
 
-export function AudioButtons({ audio, text, onHeard }: { audio: Audio; text: string; onHeard?: () => void }) {
-  if (!audio.canPlay(text)) return <p className="muted">Audio is unavailable. Ask a friend to read this prompt, or enable a Japanese system voice.</p>
+export function AudioButtons({ audio, text, onHeard, subject, localOnly = false }: {
+  audio: Audio; text: string; onHeard?: () => void; subject?: string; localOnly?: boolean
+}) {
+  const owner = useId()
+  if (!audio.canPlay(text, localOnly)) return <p className="muted">{localOnly
+    ? 'This line needs a Japanese voice installed on your device. You can still play the example recording.'
+    : 'Audio is unavailable. Ask a friend to read this prompt, or enable a Japanese system voice.'}</p>
+  const slowLabel = subject ? 'Listen slowly' : 'Play slow'
+  const naturalLabel = subject ? 'Listen at natural speed' : 'Play natural speed'
   return <>
     <div className="actions">
-      <button type="button" onClick={() => audio.play(text, 'slow', onHeard)}>Play slow</button>
-      <button type="button" onClick={() => audio.play(text, 'natural', onHeard)}>Play natural speed</button>
-      {audio.active && <button type="button" onClick={audio.stop}>Stop audio</button>}
+      <button type="button" aria-label={subject ? `${slowLabel}: ${subject}` : undefined}
+        onClick={() => audio.play(text, { pace: 'slow', onHeard, localOnly, owner })}>{slowLabel}</button>
+      <button type="button" aria-label={subject ? `${naturalLabel}: ${subject}` : undefined}
+        onClick={() => audio.play(text, { onHeard, localOnly, owner })}>{naturalLabel}</button>
+      {audio.active && audio.audioOwner === owner && <button type="button" onClick={audio.stop}>Stop audio</button>}
     </div>
-    {audio.error && <p role="status">{audio.error}</p>}
+    {audio.error && audio.audioOwner === owner && <p role="status">{audio.error}</p>}
   </>
 }
