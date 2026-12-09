@@ -4,7 +4,7 @@ import { errorMessage } from './storage.ts'
 import { emptyWorkspace, fetchWorkspace, saveWorkspace, supabase, type ChangeWorkspace, type Workspace } from './sync.ts'
 
 export function useAccountSync() {
-  const [identity, setIdentity] = useState<{ id: string; email: string | null; festivalName: string | null } | null>(null)
+  const [identity, setIdentity] = useState<{ id: string; email: string | null; festivalName: string | null; conversationOnly: boolean } | null>(null)
   const userId = identity?.id ?? null
   const [checking, setChecking] = useState(!!supabase)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
@@ -42,10 +42,11 @@ export function useAccountSync() {
       const festivalName = user?.app_metadata?.study_access === 'festival'
         ? (typeof name === 'string' && !/[\r\n]/.test(name) ? name.trim().slice(0, profileFieldLimit) : '') || 'Festival player'
         : null
+      const conversationOnly = user?.app_metadata?.study_access === 'conversation'
       setIdentity(current => {
         if (!id) return null
-        if (current?.id === id && current.email === email && current.festivalName === festivalName) return current
-        return { id, email, festivalName }
+        if (current?.id === id && current.email === email && current.festivalName === festivalName && current.conversationOnly === conversationOnly) return current
+        return { id, email, festivalName, conversationOnly }
       })
       if (active.current === id) return
       active.current = id
@@ -98,7 +99,8 @@ export function useAccountSync() {
     return row.workspace
   }
 
-  return { userId, email: identity?.email ?? null, festivalName: identity?.festivalName ?? null, checking, workspace, status, pending, change, refresh, readCurrent }
+  return { userId, email: identity?.email ?? null, festivalName: identity?.festivalName ?? null,
+    conversationOnly: identity?.conversationOnly ?? false, checking, workspace, status, pending, change, refresh, readCurrent }
 }
 
 type Account = ReturnType<typeof useAccountSync>
@@ -118,7 +120,7 @@ function copiedSignInLink(value: string, redirectTo: string) {
   return link.href
 }
 
-export function AccountPanel({ account, festivalSignIn = false }: { account: Account; festivalSignIn?: boolean }) {
+export function AccountPanel({ account, practiceSignIn }: { account: Account; practiceSignIn?: 'Festival' | 'Conversation Practice' }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [method, setMethod] = useState<'link' | 'code' | null>(null)
@@ -183,17 +185,17 @@ export function AccountPanel({ account, festivalSignIn = false }: { account: Acc
       {message && <p role="alert" className="error">{message}</p>}
     </div>
     <div className="actions">
-      {account.festivalName === null && <a className="button" href="#profile">Study profile</a>}
+      {account.festivalName === null && !account.conversationOnly && <a className="button" href="#profile">Study profile</a>}
       {account.status && <button type="button" onClick={() => void account.refresh()}>Check connection</button>}
       <button type="button" disabled={account.pending > 0} onClick={signOut}>Sign out</button>
     </div>
   </section>
 
-  return <details className="account-bar" open={fromLink || festivalSignIn || undefined}>
+  return <details className="account-bar" open={fromLink || !!practiceSignIn || undefined}>
     <summary>Sign in to sync your progress</summary>
     <form className="stack" onSubmit={signIn}>
-      <p>{festivalSignIn
-        ? 'Enter your email to get a sign-in link. Use the same email on each device to continue your own Festival trail.'
+      <p>{practiceSignIn
+        ? `Enter your email to get a sign-in link. Use the same email on each device to continue your own ${practiceSignIn}.`
         : 'Use the same email on your phone and computers. Your study dates, saved results, and unfinished sessions will be in the same account.'}</p>
       {sent ? <p role="status">Check your email. Open the newest link in this same browser. If your mail app opens another browser, copy the link without opening it and paste it here.</p> : <label>Email address
         <input type="email" autoComplete="email" value={email} required onChange={event => setEmail(event.target.value)} />

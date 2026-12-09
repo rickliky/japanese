@@ -416,5 +416,61 @@
   "英語で説明してもよろしいでしょうか。": {
     "natural": "clip-853e783ca8997a12.mp3",
     "slow": "clip-8cd37ad8b99a64df.mp3"
+  },
+  "今日の練習はどうでしたか？": {
+    "natural": "clip-f40acf09d8257469.mp3",
+    "slow": "clip-dbd762ad218f934a.mp3"
+  },
+  "何を直した方がいいですか？": {
+    "natural": "clip-615e13c9b7b60b2b.mp3",
+    "slow": "clip-81a6e94353d7a8bc.mp3"
+  },
+  "もう一度お願いします。": {
+    "natural": "clip-62b2484830275ae1.mp3",
+    "slow": "clip-eaca9246e35a0ad7.mp3"
+  },
+  "もう少しゆっくりお願いします。": {
+    "natural": "clip-20ca4d1413a6c0b4.mp3",
+    "slow": "clip-457900dee7a8eca4.mp3"
+  },
+  "足をもっと動かす、ということですか？": {
+    "natural": "clip-a142bbb570d09632.mp3",
+    "slow": "clip-6004d124cb25af6f.mp3"
+  },
+  "練習です。": {
+    "natural": "clip-eab1464e9b03551e.mp3",
+    "slow": "clip-889ce49e66e8b61e.mp3"
+  },
+  "今日は行けません。明日なら行けます。": {
+    "natural": "clip-0f9ec8325b63020d.mp3",
+    "slow": "clip-58b3d1f656cecf90.mp3"
+  },
+  "金曜日じゃなくて、土曜日です。": {
+    "natural": "clip-9f5dd9d77e2821ee.mp3",
+    "slow": "clip-69a7fe38f22eab27.mp3"
+  },
+  "卓球が好きです。": {
+    "natural": "clip-36640bced3c47f52.mp3",
+    "slow": "clip-3b14a3ddefa5b8dd.mp3"
+  },
+  "昨日の試合はよかったけど、もう少し足を動かした方がいいですね。": {
+    "natural": "clip-e4106eb1a13d83d0.mp3",
+    "slow": "clip-971bc0b2548381de.mp3"
+  },
+  "もっと足を動かした方がいいですね。": {
+    "natural": "clip-e03e625ccb4f643e.mp3",
+    "slow": "clip-a566a859069590b2.mp3"
+  },
+  "土曜日の練習はありません。日曜日です。": {
+    "natural": "clip-7ec5c289445c6a52.mp3",
+    "slow": "clip-fe4a427bc2d15be0.mp3"
+  },
+  "土曜日じゃなくて、日曜日です。": {
+    "natural": "clip-0390810c8230a5a1.mp3",
+    "slow": "clip-0a90ba9439a9e383.mp3"
+  },
+  "日曜日ということですか？": {
+    "natural": "clip-96bc43e17c4924f9.mp3",
+    "slow": "clip-10a36b76058404f6.mp3"
   }
 }

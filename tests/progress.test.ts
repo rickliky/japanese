@@ -4,12 +4,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { conversationAudio } from '../content/conversation.ts'
 import { festivalClues } from '../content/festival.ts'
 import { kanaItems } from '../content/kana.ts'
 import { grammarId, japaneseText, lessonId, lessons } from '../content/lessons.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
 import { addStudyTime, draftKey, draftStudyTime, validateDraft, type StudyDraft } from '../src/draft.ts'
-import { addFestivalPlayer, emptyFestival, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
+import { emptyConversation, latestConversationReview, recordConversationAttempt, recordConversationReflection, validateConversation,
+  type ConversationAttempt } from '../src/conversation-progress.ts'
+import { emptyFestival, addFestivalPlayer, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
@@ -61,6 +64,10 @@ test('kana share consistent speech and listening and answer models have two reco
     if (clue.skill === 'listening' || clue.skill === 'speaking') assert.ok(audio[clue.japanese]?.natural, clue.id)
     if (clue.skill === 'speaking') assert.ok(audio[clue.model]?.natural, clue.id)
   }
+  for (const japanese of conversationAudio) {
+    const clip = audio[japaneseText(japanese)]
+    assert.ok(clip?.natural && clip.slow && clip.natural !== clip.slow, japanese)
+  }
 })
 
 test('blank state has no assessed skills, start date or due review', () => {
@@ -88,6 +95,32 @@ test('draft timing keeps partial minutes across activities and preserves prior m
   const second = addStudyTime(restored, { ...zeroMinutes, vocabulary: 30_000 })
   assert.deepEqual(second.session.minutes, { ...zeroMinutes, speaking: 5, kana: 1 })
   assert.deepEqual(draftStudyTime(second), { ...zeroMinutes, speaking: 300_000, kana: 35_000, vocabulary: 30_000 })
+})
+
+test('conversation study distinguishes skipped evidence and uses encounter gaps for delayed review', () => {
+  assert.equal(latestConversationReview(emptyConversation), null)
+  const skipped: ConversationAttempt = {
+    id: crypto.randomUUID(), clueId: 'start-keyword', at: '2026-12-08T00:00:00.000Z', version: 1,
+    help: 'none', natural: 0, slow: 0, answer: { kind: 'choice', option: null },
+  }
+  assert.throws(() => recordConversationAttempt(emptyConversation, { ...skipped, answer: { kind: 'choice', option: 0 } }), /Could not save/)
+  const attempted = recordConversationAttempt(emptyConversation, skipped)
+  assert.equal(latestConversationReview(attempted), null)
+  const reflection = {
+    id: crypto.randomUUID(), at: '2026-12-08T14:58:00.000Z', date, role: 'coach', support: 'with a cue or repetition',
+    understood: 'Feedback about movement.', gap: 'Missed the day change.', focus: 'listening',
+  } as const
+  const reflected = recordConversationReflection(attempted, reflection)
+  const review = latestConversationReview(reflected)!
+  assert.equal(review.date, '2026-12-09')
+  assert.equal(review.clue.id, 'review-change')
+  const early: ConversationAttempt = { ...skipped, id: crypto.randomUUID(), clueId: review.clue.id,
+    at: '2026-12-08T14:59:00.000Z', natural: 1, reviewOf: reflection.id, answer: { kind: 'choice', option: 0 } }
+  assert.throws(() => recordConversationAttempt(reflected, early), /review changed/)
+  const delayed = recordConversationAttempt(reflected, { ...early, at: '2026-12-08T15:00:00.000Z' })
+  assert.equal(latestConversationReview(delayed)?.date, '2026-12-12')
+  assert.deepEqual(validateConversation(JSON.parse(JSON.stringify(delayed))), delayed)
+  assert.deepEqual(readWorkspace({ ...emptyWorkspace, conversationStudy: delayed }).conversationStudy, delayed)
 })
 
 test('festival missions adapt by skill on each player’s next JST day', () => {

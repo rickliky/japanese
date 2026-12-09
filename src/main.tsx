@@ -4,6 +4,8 @@ import { blocks, checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels }
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, useAccountSync } from './account.tsx'
+import { emptyConversation } from './conversation-progress.ts'
+import { ConversationStudyView } from './conversation-study.tsx'
 import { draftKey, migrationDrafts } from './draft.ts'
 import { emptyFestival } from './festival-progress.ts'
 import { FamilyFestival } from './festival.tsx'
@@ -426,6 +428,7 @@ function App() {
   const [browserProgress, setBrowserProgress] = useState<Progress | null>(null)
   const account = useAccountSync()
   const festivalOnly = account.festivalName !== null
+  const privatePath = festivalOnly ? 'festival' : account.conversationOnly ? 'conversation-study' : null
   const openingPortal = useRef(!window.location.hash)
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
@@ -478,14 +481,14 @@ function App() {
 
   const resumeHref = resume?.href
   useEffect(() => {
-    if (festivalOnly || !openingPortal.current || !account.workspace) return
+    if (privatePath || !openingPortal.current || !account.workspace) return
     openingPortal.current = false
     if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
-  }, [account.workspace, resumeHref, festivalOnly])
+  }, [account.workspace, resumeHref, privatePath])
 
   useEffect(() => {
-    if (festivalOnly && hash !== 'festival') window.location.replace('#festival')
-  }, [festivalOnly, hash])
+    if (privatePath && hash !== privatePath) window.location.replace(`#${privatePath}`)
+  }, [privatePath, hash])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -515,7 +518,7 @@ function App() {
     content = null
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
-  } else if (festivalOnly || page === 'festival') {
+  } else if (festivalOnly || (page === 'festival' && !account.conversationOnly)) {
     content = account.userId && account.workspace
       ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
           solo={account.festivalName ? { id: account.userId, name: account.festivalName } : undefined}
@@ -527,6 +530,20 @@ function App() {
             return festival === existing ? workspace : { ...workspace, festival }
           })} />
       : <section className="panel"><h1>Family Festival</h1><p>Sign in above to play. Each player’s progress is saved privately in the signed-in account.</p></section>
+  } else if (account.conversationOnly || page === 'conversation-study') {
+    const workspace = account.workspace
+    content = account.conversationOnly && account.userId && workspace
+      ? <ConversationStudyView key={account.userId} id={account.userId} name={workspace.profile?.name || 'Japanese learner'}
+          audio={audio} preferences={preferences} today={today} study={workspace.conversationStudy ?? emptyConversation}
+          readCurrent={async () => (await account.readCurrent()).conversationStudy ?? emptyConversation}
+          save={update => account.change(current => {
+            const existing = current.conversationStudy ?? emptyConversation
+            const conversationStudy = update(existing)
+            return conversationStudy === existing ? current : { ...current, conversationStudy }
+          })} />
+      : <section className="panel"><h1>Conversation Practice</h1><p>{account.userId
+        ? 'Sign in with the email for your conversation track to open your practice.'
+        : 'Sign in above with your own email to sync your practice.'}</p></section>
   } else if (page === 'lesson' && lesson && lesson.day > state.unlockedThrough) {
     content = ready ? <section className="panel assessment-results">
       <p className="eyebrow">Prerequisite assessment</p>
@@ -574,14 +591,15 @@ function App() {
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
     <header>
       <div className="site-header">
-        <a className="brand" href={festivalOnly ? '#festival' : '#home'} onClick={audio.stop}><span lang="ja">日</span> {festivalOnly ? 'Family Festival' : 'Nihongo Study'}</a>
+        <a className="brand" href={privatePath ? `#${privatePath}` : '#home'} onClick={audio.stop}><span lang="ja">日</span> {festivalOnly
+          ? 'Family Festival' : account.conversationOnly ? 'Conversation Practice' : 'Nihongo Study'}</a>
         <span className="muted">{today} JST</span>
       </div>
-      {!festivalOnly && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+      {!privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
         aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
     </header>
     <main id="main" tabIndex={-1}>
-      <AccountPanel account={account} festivalSignIn={page === 'festival'} />
+      <AccountPanel account={account} practiceSignIn={page === 'festival' ? 'Festival' : page === 'conversation-study' ? 'Conversation Practice' : undefined} />
       {!festivalOnly && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }

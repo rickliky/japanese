@@ -1,5 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
+import { emptyProfile } from '../src/profile.ts'
+import { addDays, emptyProgress, jstDate } from '../src/progress.ts'
 import type { Workspace } from '../src/sync.ts'
 
 const accountId = 'fa72608f-7514-44a2-9da4-4811fabce324'
@@ -7,9 +9,9 @@ const accountEmail = 'study@example.test'
 const code = 'mock-email-link-code'
 const user = { id: accountId, email: accountEmail, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const tokenSegment = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
-function mockAccount(identity = user) {
+function mockAccount(identity = user, initialWorkspace?: Workspace) {
   const token = `${tokenSegment({ typ: 'JWT', alg: 'HS256' })}.${tokenSegment({ sub: identity.id, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`
-  let row: { revision: number; workspace: Workspace } | null = null
+  let row: { revision: number; workspace: Workspace } | null = initialWorkspace ? { revision: 1, workspace: initialWorkspace } : null
   let challenge = ''
   return async (context: BrowserContext) => {
     await context.route('https://nihongo-auth.test/**', async route => {
@@ -291,6 +293,58 @@ test('festival-only accounts open a single private trail and can resume on anoth
   } finally {
     await other.close()
   }
+})
+
+test('conversation accounts resume audio-first check-ins and use private encounter notes to pick a review', async ({ page, context }) => {
+  const email = 'conversation-learner@example.test'
+  await mockAccount({
+    ...user, id: '44497de2-c874-4eee-a99a-2b2f16b698b3', email, app_metadata: { study_access: 'conversation' },
+  }, { schemaVersion: 1, progress: emptyProgress, drafts: {}, profile: { ...emptyProfile, name: 'Conversation Learner' } })(context)
+  await page.goto('./#conversation-study')
+  await expect(page.getByRole('heading', { name: 'Conversation Practice' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Short communication check-in' })).toHaveCount(0)
+  await signIn(page, email)
+  await expect(page).toHaveURL(/#conversation-study$/)
+  await expect(page.getByText('Welcome, Conversation Learner.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
+  await page.getByText('Plan my week', { exact: true }).click()
+  await page.getByLabel('Study length (optional)').selectOption('30')
+  await page.getByLabel('Thu', { exact: true }).check()
+  await page.getByRole('button', { name: 'Save my plan' }).click()
+  await expect(page.getByText('Plan synced.')).toBeVisible()
+  const diagnostic = page.getByRole('region', { name: 'Short communication check-in' })
+  await diagnostic.getByRole('button', { name: 'Start check-in' }).click()
+  const answer = diagnostic.getByRole('button', { name: 'Practice', exact: true })
+  await expect(diagnostic.locator('[lang=ja]')).toHaveCount(0)
+  await expect(answer).toBeDisabled()
+  await diagnostic.getByRole('button', { name: 'Listen at natural speed: the speaker' }).click()
+  await expect(answer).toBeEnabled()
+  await answer.click()
+  await expect(diagnostic.locator('[lang=ja]')).toContainText('練習')
+  await page.reload()
+  await diagnostic.getByRole('button', { name: 'Continue check-in' }).click()
+  await expect(diagnostic.getByText('Your friend is explaining a plan.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Conversation study timer' })).toContainText('30 min plan')
+  const coach = page.getByRole('region', { name: 'Coach mission: ask what to work on' })
+  await coach.getByText('Take a phrase card to practice', { exact: true }).click()
+  await expect(coach.getByRole('button', { name: 'Listen slowly: What should I work on?' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Log a real encounter' }).click()
+  await page.getByLabel('Encounter date (JST)').fill(addDays(jstDate(), -1))
+  await page.getByLabel('What help did you need?').selectOption('with a cue or repetition')
+  await page.getByLabel('What was hard to understand or say?').fill('I heard the day but missed whether it had changed.')
+  await page.getByLabel('What should we practise next?').selectOption('clarification')
+  await page.getByRole('button', { name: 'Save encounter reflection' }).click()
+  await expect(page.getByText('Reflection synced.', { exact: false })).toBeVisible()
+  const review = page.getByRole('region', { name: 'Next practice and phrase review' })
+  await review.getByRole('button', { name: 'Try today’s review' }).click()
+  await expect(review.getByText('The coach changes the practice plan.', { exact: false })).toBeVisible()
+  await review.getByRole('button', { name: 'Skip for now' }).click()
+  await expect(review.getByRole('button', { name: 'Listen slowly: an example answer' })).toBeVisible()
+  await review.getByRole('button', { name: 'Continue' }).click()
+  await expect(review.getByText('Next review:', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByText('Conversation Learner', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('I heard the day', { exact: false })).toHaveCount(0)
 })
 
 test('a Festival learner can finish signing in with the email code instead of a link', async ({ page, context }) => {

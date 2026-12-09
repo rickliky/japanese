@@ -6,9 +6,9 @@ import { build } from 'vite'
 // through a sibling directory as an accident of Vite's default project root.
 const publishable = [
   'index.html',
-  'content/curriculum.ts', 'content/festival.ts', 'content/kana.ts', 'content/lessons.ts', 'content/study-audio.json',
+  'content/conversation.ts', 'content/curriculum.ts', 'content/festival.ts', 'content/kana.ts', 'content/lessons.ts', 'content/study-audio.json',
   'schemas/progress-v1.json',
-  'src/account.tsx', 'src/checks.tsx', 'src/draft.ts', 'src/festival-progress.ts', 'src/festival.tsx', 'src/japanese.tsx', 'src/learner-profile.tsx', 'src/learning.ts', 'src/lesson.tsx',
+  'src/account.tsx', 'src/checks.tsx', 'src/conversation-progress.ts', 'src/conversation-study.tsx', 'src/draft.ts', 'src/festival-progress.ts', 'src/festival.tsx', 'src/japanese.tsx', 'src/learner-profile.tsx', 'src/learning.ts', 'src/lesson.tsx',
   'src/main.tsx', 'src/profile.ts', 'src/progress.ts', 'src/storage.ts', 'src/study-focus.tsx', 'src/sync.ts', 'src/use-draft.ts', 'src/use-study-timer.ts', 'src/style.css',
 ]
 const root = resolve(import.meta.dirname, '..')
