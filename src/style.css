@@ -283,6 +283,9 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .maths-number { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .maths-number label { width: min(13rem, 100%); }
 .maths-number input { margin-bottom: 0; }
+.maths-equation { max-width: 32rem; }
+.maths-writing-entry { padding-top: .35rem; border-top: 1px solid var(--line); }
+.maths-writing-model p:last-child { margin-bottom: 0; }
 
 @media (max-width: 680px) {
   .guide-grid, .activity-plan, .assessment-list, .study-focus dl { grid-template-columns: 1fr; }

@@ -518,6 +518,42 @@ test('maths sign-in returns to the mission map and saves equations, hints and ti
   }
 })
 
+test('maths learners can write an equation and save the article’s writing challenges', async ({ page, context }) => {
+  await mockAccount()(context)
+  await page.goto('./#maths')
+  await signIn(page)
+  await page.getByRole('button', { name: 'Start: Linked unknowns and fractions' }).click()
+  const equation = page.getByLabel('Your equation')
+  await equation.fill('x = 15')
+  await page.getByRole('button', { name: 'Check equation' }).click()
+  await expect(page.getByRole('alert')).toContainText('Write the relationship before you calculate')
+  await equation.fill('57 = 2x + x + 12')
+  await equation.press('Enter')
+  await expect(page.getByRole('heading', { name: 'That fits!' })).toBeVisible()
+  await page.getByRole('button', { name: 'Next problem' }).click()
+  await equation.fill('48 = p + (1/3)p')
+  await equation.press('Enter')
+  await expect(page.getByRole('heading', { name: 'That fits!' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to Maths' }).click()
+  await expect(page.getByRole('button', { name: 'Continue: Linked unknowns and fractions' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open the story-writing workshop' }).click()
+  const prompt = page.getByLabel('Choose a writing challenge')
+  await expect(prompt.locator('option')).toHaveCount(4)
+  await prompt.selectOption('sale-price')
+  await expect(page.getByText('Original price − discount rate × original price = sale price', { exact: true })).toBeVisible()
+  const story = 'A book originally cost ¥1,000. It is 20% off. How much do you pay?'
+  await page.getByLabel('Story 1', { exact: true }).fill(story)
+  await page.getByLabel('Story 2', { exact: true }).fill('A ticket was ¥1,200 before a 25% discount. What is the new price?')
+  await page.getByLabel('Story 3', { exact: true }).fill('A team jersey costs ¥2,000 before a 10% discount. Find its sale price.')
+  await page.getByRole('button', { name: 'Save three stories' }).click()
+  await expect(page.getByText('Stories saved privately.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('1 of 4 story sets saved.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Open the story-writing workshop' }).click()
+  await prompt.selectOption('sale-price')
+  await expect(page.getByRole('textbox', { name: 'Story 1', exact: true })).toHaveValue(story)
+})
+
 test('a Festival learner can finish signing in with the email code instead of a link', async ({ page, context }) => {
   const email = 'code-player@example.test'
   await mockAccount({

@@ -8,11 +8,14 @@ import { conversationAudio } from '../content/conversation.ts'
 import { festivalClues } from '../content/festival.ts'
 import { kanaItems } from '../content/kana.ts'
 import { grammarId, japaneseText, lessonId, lessons } from '../content/lessons.ts'
+import { mathsMissions, mathsWritingPrompts } from '../content/maths.ts'
 import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
 import { addStudyTime, draftKey, draftStudyTime, validateDraft, type StudyDraft } from '../src/draft.ts'
 import { emptyConversation, latestConversationReview, recordConversationAttempt, recordConversationReflection, validateConversation,
   type ConversationAttempt } from '../src/conversation-progress.ts'
 import { emptyFestival, ensureFestivalPlayer, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
+import { checkMathsEquation } from '../src/maths-equations.ts'
+import { emptyMaths, recordMathsAttempt, saveMathsStorySet, validateMaths, type MathsAttempt, type MathsStorySet } from '../src/maths-progress.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
@@ -32,6 +35,46 @@ const makeSession = (offset: number, fields: Partial<Session> = {}): Session => 
 const data = (...sessions: Session[]): Progress => ({ ...emptyProgress, sessions })
 const kanaCheck = (itemId: string, correct: boolean): Check => ({
   itemId, skill: 'kana', correct, mode: 'recognition', source: 'browser-quiz', assistance: 'none',
+})
+
+test('maths equation writing accepts equivalent relationships and preserves old and new evidence', () => {
+  for (const problem of mathsMissions.flatMap(mission => mission.problems)) {
+    if (problem.kind === 'equation') assert.equal(checkMathsEquation(problem.answer, problem.answer, problem.variables), 'correct', problem.id)
+  }
+  assert.equal(checkMathsEquation('48 = p + (1/3)p', 'p+p/3=48', 'p'), 'correct')
+  assert.equal(checkMathsEquation('4p = 144', 'p+p/3=48', 'p'), 'correct')
+  assert.equal(checkMathsEquation('p/3 = 48 − p', 'p+p/3=48', 'p'), 'correct')
+  assert.equal(checkMathsEquation('p = 36', 'p+p/3=48', 'p'), 'solved')
+  assert.equal(checkMathsEquation('p + p/3 = 48.1', 'p+p/3=48', 'p'), 'incorrect')
+  assert.equal(checkMathsEquation('p = p', 'p+p/3=48', 'p'), 'incorrect')
+  assert.equal(checkMathsEquation('p − 25%p = s', 's=0.75*p', 'ps'), 'correct')
+  assert.equal(checkMathsEquation('b = v + 8', 'b-8=v', 'bv'), 'correct')
+  assert.equal(checkMathsEquation('0.8p = 2,400', 'p-0.2*p=2400', 'p'), 'correct')
+  for (const invalid of ['p^2=48', 'p*p=48', 'p/p=48', 'p/0=48', 'q+p/3=48', 'p+p/3=4 8', 'p+']) {
+    assert.equal(checkMathsEquation(invalid, 'p+p/3=48', 'p'), 'invalid', invalid)
+  }
+
+  const at = '2026-12-08T03:00:00.000Z'
+  const original = recordMathsAttempt(emptyMaths, {
+    id: '4818866e-59e6-4d7a-928c-c44c0eeb0f8a', version: 1, at, problemId: 'parts-seats', response: 1, usedHint: false,
+  })
+  assert.equal(validateMaths(original), original)
+  const newer: MathsAttempt = {
+    id: '12b9867d-9010-44de-a227-f8b6114b3599', version: 1, at,
+    problemId: 'related-practice', response: '48 = p + p / 3', usedHint: false,
+  }
+  const updated = recordMathsAttempt(original, newer)
+  assert.equal(recordMathsAttempt(updated, newer), updated)
+  assert.throws(() => recordMathsAttempt(original, { ...newer, response: 'p/p=48' }), /could not be saved/)
+  assert.deepEqual(mathsWritingPrompts.map(prompt => prompt.id), ['two-payments', 'sale-price', 'monthly-budget', 'journey-legs'])
+  const stories: MathsStorySet = {
+    id: '46e96126-0ddc-4bde-8e32-d5d51c17799d', at, promptId: 'sale-price',
+    stories: ['A ¥500 shirt is 10% off. Find the new price.', 'A ¥100 ticket is 20% off. What do you pay?', 'A mug is 30% off. The original price was ¥600. Find the sale price.'],
+  }
+  assert.throws(() => saveMathsStorySet(updated, { ...stories, stories: ['Same', 'same', 'Same   '] }), /different stories/)
+  const combined = saveMathsStorySet(updated, stories)
+  assert.equal(saveMathsStorySet(combined, stories), combined)
+  assert.equal(validateMaths(combined), combined)
 })
 
 test('content has both complete modern kana sets and publishes Days 1–3', () => {

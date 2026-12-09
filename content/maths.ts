@@ -9,6 +9,7 @@ type Problem = {
 export type MathsProblem = Problem & (
   | { kind: 'choice'; answer: number; choices: Choice[] }
   | { kind: 'number'; answer: number; unit: string }
+  | { kind: 'equation'; answer: string; variables: string }
 )
 export type MathsMission = {
   id: string; title: string; goal: string; example: Problem; problems: MathsProblem[]
@@ -203,6 +204,184 @@ export const mathsMissions: MathsMission[] = [
     ],
   },
   {
+    id: 'write-relationships', title: 'Write the relationship', goal: 'Choose what each letter means and write the equation before solving.',
+    example: {
+      id: 'write-example', title: 'Before and after a trim',
+      story: 'A seamstress trims 3 cm off a strip. Let b mean the length before trimming and a the length after.',
+      task: 'Say what happens in words first, then use the letters.',
+      hint: 'The starting strip is longer. Take the 3 cm from the longer strip.',
+      relationship: 'Before − amount cut off = after',
+      quantities: [{ label: 'Before', value: 'b' }, { label: 'Cut off', value: '3 cm' }, { label: 'After', value: 'a' }],
+      solution: 'b − 3 = a. You could also write a + 3 = b. No actual length was given, so the relationship is the answer.',
+    },
+    problems: [
+      {
+        id: 'write-words-first', title: 'Which length is getting shorter?', kind: 'choice', answer: 2,
+        story: 'A carpenter saws a short piece off a plank. The part still usable is shorter than the original plank.',
+        task: 'Choose the relationship in words before using any numbers or letters.',
+        hint: 'The original plank has two parts after the cut: the piece removed and the part still usable.',
+        relationship: 'Original length − length removed = usable length',
+        quantities: [{ label: 'Original', value: 'whole plank' }, { label: 'Removed', value: 'offcut' }, { label: 'Usable', value: 'rest of plank' }],
+        choices: [{ text: 'Usable length − length removed = original length' },
+          { text: 'Length removed − original length = usable length' },
+          { text: 'Original length − length removed = usable length' }],
+        solution: 'Take the offcut from the full plank to get what remains. As a quick check, removing a piece must leave a shorter plank.',
+      },
+      {
+        id: 'write-jersey', title: 'A patch covers part of a banner', kind: 'equation', answer: 'b-8=v', variables: 'bv',
+        story: 'A patch covers 8 cm of the length of a banner. Let b be the full length in cm and v the length still visible.',
+        task: 'Write an equation in b and v showing how the lengths are related.',
+        hint: 'Decide which is longer before you subtract. Does the visible part include the patch?',
+        relationship: 'Full length − covered length = visible length',
+        quantities: [{ label: 'Full length', value: 'b' }, { label: 'Covered length', value: '8 cm' }, { label: 'Visible length', value: 'v' }],
+        solution: 'b − 8 = v. Adding the covered 8 cm back gives v + 8 = b, the same relationship.',
+      },
+      {
+        id: 'write-difference', title: 'How many more?', kind: 'equation', answer: '29-17=d', variables: 'd',
+        story: 'The east team scored 29 points. The west team scored 17. Let d be how many more points east scored.',
+        task: 'Write an equation showing the difference. Leave it unsolved.',
+        hint: 'You are finding the gap, not building the larger score.',
+        relationship: 'East score − west score = difference',
+        quantities: [{ label: 'East', value: '29' }, { label: 'West', value: '17' }, { label: 'Difference', value: 'd' }],
+        solution: '29 − 17 = d, so the gap is 12. Check: 17 + 12 = 29. With the gap already known, you could add to find the larger score.',
+      },
+      {
+        id: 'write-sentence-chain', title: 'Three comparisons, one chain', kind: 'equation', answer: '2*(180+15+25)=m', variables: 'm',
+        story: 'A green crate weighs 25 kg more than a blue crate. A red crate weighs 180 kg, which is 15 kg less than blue. A grey crate weighs twice as much as green. Let m be the grey crate’s mass in kg.',
+        task: 'Use all three clues to write one equation for m. Keep the operations in your equation.',
+        hint: 'Find blue from red, then green from blue, then grey from green. Use parentheses to double the entire green mass.',
+        relationship: 'Blue = red + 15; green = blue + 25; grey = 2 × green',
+        quantities: [{ label: 'Red', value: '180 kg' }, { label: 'Blue', value: '180 + 15' }, { label: 'Green', value: '180 + 15 + 25' }, { label: 'Grey', value: 'm' }],
+        solution: 'Blue = 180 + 15 = 195 kg. Green = 195 + 25 = 220 kg. Grey = 2 × 220 = 440 kg. Together: m = 2(180 + 15 + 25).',
+      },
+    ],
+  },
+  {
+    id: 'related-amounts', title: 'Linked unknowns and fractions', goal: 'Use one letter to express two unknown amounts and put both into a total.',
+    example: {
+      id: 'related-example', title: 'Time left in a day',
+      story: 'The hours remaining in a day are one-third of the hours already gone. How many hours are left?',
+      task: 'Name one unknown, then use the same letter for the other quantity.',
+      hint: 'If p hours have passed, the hours remaining are p/3.',
+      relationship: 'Time gone + time left = 24 hours; time left = time gone ÷ 3',
+      quantities: [{ label: 'Gone', value: 'p' }, { label: 'Left', value: 'p/3' }, { label: 'Whole day', value: '24 h' }],
+      solution: 'p + p/3 = 24. Multiply by 3: 4p = 72, so p = 18 hours. The question asks for time left: 18/3 = 6 hours. Check: 18 + 6 = 24.',
+    },
+    problems: [
+      {
+        id: 'related-collection', title: 'Putting three collections together', kind: 'equation', answer: 'x+2*x+12=57', variables: 'x',
+        story: 'Three players have 57 badges altogether. The second has twice as many as the first. The third has 12. Let x be the first player’s badges.',
+        task: 'Write an equation for the total using only x and numbers.',
+        hint: 'Treat the badges as three parts. Write the second part as two copies of x.',
+        relationship: 'First + second + third = total; second = 2 × first',
+        quantities: [{ label: 'First', value: 'x' }, { label: 'Second', value: '2x' }, { label: 'Third', value: '12' }, { label: 'Total', value: '57' }],
+        solution: 'x + 2x + 12 = 57, so 3x = 45 and x = 15. Check: 15 + 30 + 12 = 57.',
+      },
+      {
+        id: 'related-practice', title: 'Two parts of a practice session', kind: 'equation', answer: 'p+p/3=48', variables: 'p',
+        story: 'A 48-minute session has drills and a game. The game takes one-third as long as the drills. Let p be the minutes spent on drills.',
+        task: 'Write an equation linking p to all 48 minutes. Use p/3 or an equivalent expression for one-third of p.',
+        hint: 'For every three minutes of drills, there is one minute of game time.',
+        relationship: 'Drills + game = full session; game = drills ÷ 3',
+        quantities: [{ label: 'Drills', value: 'p' }, { label: 'Game', value: 'p/3' }, { label: 'Session', value: '48 min' }],
+        solution: 'p + p/3 = 48, so 4p = 144 and p = 36. The game takes 12 minutes. Check: 36 + 12 = 48.',
+      },
+      {
+        id: 'related-craft', title: 'Answer the amount asked for', kind: 'number', answer: 8, unit: 'metres',
+        story: 'Two pieces of cord total 40 metres. The short piece is one-quarter as long as the long one.',
+        task: 'How long is the short piece? An equation for the long piece is a useful intermediate step.',
+        hint: 'If l is the long piece, l + l/4 = 40. Be sure to give l/4 at the end.',
+        relationship: 'Long + short = total; short = long ÷ 4',
+        quantities: [{ label: 'Long', value: 'l' }, { label: 'Short', value: 'l/4' }, { label: 'Total', value: '40 m' }],
+        solution: 'l + l/4 = 40, so 5l = 160 and l = 32 metres. The short piece is 32/4 = 8 metres. Check: 32 + 8 = 40.',
+      },
+    ],
+  },
+  {
+    id: 'discounts', title: 'Percentages and discounts', goal: 'Find the discount from the original price and distinguish what you save from what you pay.',
+    example: {
+      id: 'discount-example', title: 'A sale at the bookshop',
+      story: 'A ¥2,000 book is 15% off. What is the sale price?',
+      task: 'Name the price that the percentage applies to before calculating.',
+      hint: '15% means 15 out of 100. The sale price is the other 85%.',
+      relationship: 'Original − rate × original = sale price',
+      quantities: [{ label: 'Original', value: '¥2,000' }, { label: 'Rate', value: '15% = 0.15' }, { label: 'Discount', value: '¥300' }, { label: 'Sale price', value: '?' }],
+      solution: '2,000 − 0.15 × 2,000 = 1,700. Check: ¥1,700 paid + ¥300 saved = ¥2,000.',
+    },
+    problems: [
+      {
+        id: 'discount-relationship', title: 'The sale sign', kind: 'equation', answer: 's=p-0.25*p', variables: 'ps',
+        story: 'Everything on a shelf is 25% off. Let p be the original price and s the sale price.',
+        task: 'Write an equation relating p and s. You can write 25% as 0.25.',
+        hint: 'Take away 25% of p. Equivalently, keep 75% of p.',
+        relationship: 'Original − 25% of original = sale price',
+        quantities: [{ label: 'Original', value: 'p' }, { label: 'Discount', value: '0.25p' }, { label: 'Sale price', value: 's' }],
+        solution: 's = p − 0.25p, or s = 0.75p. If p is ¥100, s is ¥75, so the saving is ¥25.',
+      },
+      {
+        id: 'discount-reverse', title: 'Recover the original price', kind: 'equation', answer: 'p-0.2*p=2400', variables: 'p',
+        story: 'A ¥2,400 sale price already includes a 20% discount. Let p be the original price in yen.',
+        task: 'Write an equation for p before solving. The percentage is of the original price, not ¥2,400.',
+        hint: '¥2,400 is 80% of the original.',
+        relationship: '80% of original = sale price',
+        quantities: [{ label: 'Original', value: 'p' }, { label: 'Percentage paid', value: '80%' }, { label: 'Paid', value: '¥2,400' }],
+        solution: 'p − 0.20p = 2400, or 0.80p = 2400. The original price was ¥3,000. Check: 80% of ¥3,000 is ¥2,400.',
+      },
+      {
+        id: 'discount-shop', title: 'How much do you pay?', kind: 'number', answer: 3500, unit: 'yen',
+        story: 'A ¥5,000 item is 30% off.',
+        task: 'What is the sale price?',
+        hint: 'Calculate the amount saved, then subtract it. Or multiply the original by the fraction you pay.',
+        relationship: 'Original − 30% of original = 70% of original',
+        quantities: [{ label: 'Original', value: '¥5,000' }, { label: 'Saved', value: '¥1,500' }, { label: 'Paid', value: '?' }],
+        solution: '5,000 − 0.30 × 5,000 = ¥3,500. Check: ¥3,500 + ¥1,500 = ¥5,000.',
+      },
+    ],
+  },
+  {
+    id: 'linked-stories', title: 'Budgets and journeys', goal: 'Link two relationships so that the result of one becomes an input to the next.',
+    example: {
+      id: 'linked-example', title: 'How far did the bus go?',
+      story: 'A bus travels for 2 hours at 50 km/h, then for 1 hour at 35 km/h.',
+      task: 'Find the distance of each leg before combining them.',
+      hint: 'Multiply speed by time separately for each leg. You cannot add speeds to get a distance.',
+      relationship: 'Speed × time = distance for each leg; leg 1 + leg 2 = total distance',
+      quantities: [{ label: 'First leg', value: '50 km/h × 2 h' }, { label: 'Second leg', value: '35 km/h × 1 h' }, { label: 'Total', value: 'd km' }],
+      solution: 'd = 50 × 2 + 35 × 1 = 135 km. Check: each product is in km, so the distances can be added.',
+    },
+    problems: [
+      {
+        id: 'linked-months', title: 'Save for a trip', kind: 'equation', answer: '6*(9000-3000-1000)=s', variables: 's',
+        story: 'Each month a club earns ¥9,000, pays ¥3,000 in expenses and sets aside ¥1,000 for taxes. It saves what is left for 6 months. Let s be the total saved.',
+        task: 'Write an equation for s. Show which amount repeats each month.',
+        hint: 'Find what is left for one month first. Use parentheses so the 6 applies to the entire amount left.',
+        relationship: 'Monthly earnings − expenses − taxes = monthly savings; monthly savings × months = total savings',
+        quantities: [{ label: 'Earned each month', value: '¥9,000' }, { label: 'Outgoings each month', value: '¥3,000 + ¥1,000' },
+          { label: 'Months', value: '6' }, { label: 'Total saved', value: 's' }],
+        solution: 's = 6(9000 − 3000 − 1000) = ¥30,000. Check: ¥30,000 ÷ 6 = ¥5,000 left each month.',
+      },
+      {
+        id: 'linked-route', title: 'Two trains, two speeds', kind: 'equation', answer: 'd=60*(30/60)+80*1', variables: 'd',
+        story: 'From A to B a train travels at 60 km/h for 30 minutes. From B to C it travels at 80 km/h for 1 hour. Let d be the total distance travelled in km.',
+        task: 'Write one equation for d. Use hours for both times and find a distance for each leg.',
+        hint: '30 minutes is 30/60 of an hour. First multiply each speed by its own time, then add the distances.',
+        relationship: 'Speed × time = distance; distance A to B + distance B to C = distance travelled from A to C',
+        quantities: [{ label: 'First leg', value: '60 km/h × 0.5 h' }, { label: 'Second leg', value: '80 km/h × 1 h' }, { label: 'Total', value: 'd km' }],
+        solution: 'd = 60(30/60) + 80 × 1 = 110 km. Check: 30 km on the first leg plus 80 km on the second gives 110 km along the route.',
+      },
+      {
+        id: 'linked-find-months', title: 'How long to reach the target?', kind: 'number', answer: 5, unit: 'months',
+        story: 'A stall earns ¥12,000 a month and pays ¥4,000 in supplies and ¥1,000 in fees each month. All the remaining money is saved. The target is ¥35,000.',
+        task: 'How many months does it take to reach the target?',
+        hint: 'The same amount is saved each month. Find that amount and use it as the size of one group.',
+        relationship: 'Earnings − outgoings = monthly savings; monthly savings × months = target',
+        quantities: [{ label: 'Monthly earnings', value: '¥12,000' }, { label: 'Monthly outgoings', value: '¥5,000' },
+          { label: 'Target', value: '¥35,000' }, { label: 'Months', value: '?' }],
+        solution: '12,000 − 4,000 − 1,000 = ¥7,000 per month. Then 7,000m = 35,000, so m = 5. Check: 5 × 7,000 = 35,000.',
+      },
+    ],
+  },
+  {
     id: 'story-lab', title: 'Story Lab', goal: 'Work the other way: find or invent a story that fits a given relationship.',
     example: {
       id: 'story-example', title: 'One equation, different stories',
@@ -258,3 +437,28 @@ export const mathsMissions: MathsMission[] = [
 ]
 
 export const mathsProblems = new Map(mathsMissions.flatMap(mission => mission.problems.map(problem => [problem.id, problem] as const)))
+
+export const mathsWritingPrompts = [
+  {
+    id: 'two-payments', title: 'Money earned, two payments',
+    relationship: 'Money earned − first expense − second expense = money left',
+    check: 'Name both expenses and make clear whether the reader is finding what is left or working backwards.',
+  },
+  {
+    id: 'sale-price', title: 'Price after a discount',
+    relationship: 'Original price − discount rate × original price = sale price',
+    check: 'Say which price the percentage is calculated from, and distinguish the discount from the amount paid.',
+  },
+  {
+    id: 'monthly-budget', title: 'Monthly savings over time',
+    relationship: 'Monthly earnings − expenses and taxes = monthly savings; monthly savings × months = total savings',
+    check: 'Use the same net amount per month, and make both relationships necessary in each story.',
+  },
+  {
+    id: 'journey-legs', title: 'Two legs of a journey',
+    relationship: 'Speed × time = distance for each leg; first distance + second distance = total along the route',
+    check: 'Give a speed and time for each leg, with compatible units. Ask for a distance along the route rather than a straight line.',
+  },
+] as const
+
+export type MathsWritingPrompt = typeof mathsWritingPrompts[number]['id']
