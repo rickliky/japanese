@@ -57,8 +57,15 @@ export function useStudyDraft(key: string, make: () => StudyDraft, cloud?: Draft
         event.returnValue = ''
       }
     }
+    const reconnect = () => {
+      if (latest.current !== acknowledged.current) void flush().catch(() => {})
+    }
     window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
+    window.addEventListener('online', reconnect)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+      window.removeEventListener('online', reconnect)
+    }
   }, [Boolean(cloud)])
 
   function flush() {

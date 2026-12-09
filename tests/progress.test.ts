@@ -12,7 +12,7 @@ import { deriveState, introducedBy, kanaFor, quizId } from '../src/learning.ts'
 import { addStudyTime, draftKey, draftStudyTime, validateDraft, type StudyDraft } from '../src/draft.ts'
 import { emptyConversation, latestConversationReview, recordConversationAttempt, recordConversationReflection, validateConversation,
   type ConversationAttempt } from '../src/conversation-progress.ts'
-import { emptyFestival, addFestivalPlayer, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
+import { emptyFestival, ensureFestivalPlayer, recordFestivalAttempt, startFestivalRound, validateFestival, type FestivalAttempt } from '../src/festival-progress.ts'
 import {
   addDays, emptyProgress, encodeProgress, jstDate, mergeProgress, parseProgress, validDate, validateProgress, zeroMinutes, type Check, type Progress, type Session,
 } from '../src/progress.ts'
@@ -125,7 +125,7 @@ test('conversation study distinguishes skipped evidence and uses encounter gaps 
 
 test('festival missions adapt by skill on each player’s next JST day', () => {
   const ids = [crypto.randomUUID(), crypto.randomUUID()]
-  let progress = addFestivalPlayer(addFestivalPlayer(emptyFestival, ids[0], 'Player One'), ids[1], 'Player Two')
+  let progress = ensureFestivalPlayer(ensureFestivalPlayer(emptyFestival, ids[0], 'Player One'), ids[1], 'Player Two')
   for (const id of ids) progress = startFestivalRound(progress, id, 0, date)
   const play = (playerIndex: number, dayIndex: number, at: string, answer: (clueId: string) => Omit<FestivalAttempt, 'id' | 'clueId' | 'at'>) => {
     for (const clueId of progress.players[playerIndex].rounds[dayIndex].deck) {

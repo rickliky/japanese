@@ -51,7 +51,7 @@ function KanaQuiz({ run, items, change, alreadyPassed }: { run: KanaRun; items: 
     <p className="eyebrow">Question {cursor + 1} / {deck.length}</p>
     <p className="glyph quiz-glyph" lang="ja">{item.glyph}</p>
     <p>Which sound does this character represent?</p>
-    <div className="actions">
+    {answer === undefined && <div className="actions">
       {question.choices.map(choice => <button type="button" key={choice} disabled={answer !== undefined} onClick={() => {
         change({ ...run, responses: [...responses, choice] }, {
           itemId: item.id, skill: 'kana', mode: 'recognition', assistance: 'none',
@@ -59,10 +59,10 @@ function KanaQuiz({ run, items, change, alreadyPassed }: { run: KanaRun; items: 
           ...(run.id && { kanaRun: { id: run.id, scope: run.set === kanaSets[0] ? 'lesson' : 'reference' } }),
         })
       }}>{choice}</button>)}
-    </div>
+    </div>}
     {answer !== undefined && <>
-      <p role="status">{answer === item.reading ? 'Correct.' : `The answer is ${item.reading}. You chose ${answer}.`}</p>
-      <button type="button" onClick={() => change({ ...run, cursor: cursor + 1 })}>
+      <p className="course-feedback" role="status">{answer === item.reading ? `Correct: ${item.reading}.` : `The answer is ${item.reading}. You chose ${answer}.`}</p>
+      <button className="primary course-primary" type="button" onClick={() => change({ ...run, cursor: cursor + 1 })}>
         {cursor + 1 === deck.length ? 'See results' : 'Next kana'}
       </button>
     </>}
@@ -82,10 +82,10 @@ function Comprehension({ lesson, skill, preferences, audio, record, previous, al
   return <>
     <p>{listening ? 'Listen without the transcript. Choose the meaning you heard.' : 'Read the Japanese and choose its meaning.'}</p>
     {listening
-      ? <AudioButtons audio={audio} text={question.japanese} onHeard={() => setPlays(count => count + 1)} />
+      ? <AudioButtons audio={audio} text={question.japanese} naturalFirst onHeard={() => setPlays(count => count + 1)} />
       : <p className="jp"><Japanese text={question.japanese} furigana={preferences.furigana} /></p>}
-    <div className="answer-options">
-      {choices.map(choice => <button key={choice} type="button" disabled={answer !== null || (listening && (!plays || audio.active))} onClick={() => {
+    {answer === null && <div className="answer-options">
+      {choices.map(choice => <button key={choice} type="button" disabled={listening && (!plays || audio.active)} onClick={() => {
         setAnswer(choice)
         record({
           itemId: quizId(lesson, skill), skill, mode: 'recognition', assistance: listening && plays > 1 ? 'some' : 'none',
@@ -93,8 +93,8 @@ function Comprehension({ lesson, skill, preferences, audio, record, previous, al
           ...(listening ? { plays } : { furigana: preferences.furigana }),
         })
       }}>{choice}</button>)}
-    </div>
-    {answer !== null && <div role="status">
+    </div>}
+    {answer !== null && <div className="course-feedback" role="status">
       <p>{answer === question.choices[0] ? <strong>Passed.</strong> : <>
         <strong>{needsRetake ? 'Retake required.' : 'Earlier pass kept.'}</strong> Review the meaning: {question.choices[0]}
       </>}</p>
@@ -214,12 +214,16 @@ export function CheckExercise({ lesson, preferences, audio, record, kind, run, c
   return <>
     {kind === 'kana' && <>
       <p>Use “Taught in this lesson” for today’s check. The full sets are optional practice. Changing sets starts a new run.</p>
-      <label>Kana set
-        <select value={set} onChange={event => { chooseSet(event.target.value as KanaSet); changeKana(null) }}>
-          {kanaSets.map(name => <option key={name}>{name}</option>)}
-        </select>
-      </label>
-      {run ? <KanaQuiz run={run} items={items} change={changeKana} alreadyPassed={marks.kana === 'met'} /> : <button type="button" onClick={() => changeKana(randomRun(set, items))}>Start randomized kana check</button>}
+      {run ? <KanaQuiz run={run} items={items} change={changeKana} alreadyPassed={marks.kana === 'met'} />
+        : <button className="primary course-primary" type="button" onClick={() => changeKana(randomRun(set, items))}>Start randomized kana check</button>}
+      <details className="course-support">
+        <summary>Change kana set</summary>
+        <label>Kana set
+          <select value={set} onChange={event => { chooseSet(event.target.value as KanaSet); changeKana(null) }}>
+            {kanaSets.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      </details>
     </>}
     {(kind === 'reading' || kind === 'listening') &&
       <Comprehension key={kind} lesson={lesson} skill={kind} preferences={preferences} audio={audio} record={record}

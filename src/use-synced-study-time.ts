@@ -1,28 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Activity } from '../content/curriculum.ts'
-import { recordConversationTime, type ConversationStudy, type ConversationTime } from './conversation-progress.ts'
-import { maxStudyMs, sumStudyTime } from './draft.ts'
-import { validDate } from './progress.ts'
+import { sumStudyTime, validStudyTimeEntry, type StudyTimeEntry } from './draft.ts'
 import { useStudyTimer } from './use-study-timer.ts'
 
 function restoreTiming(prefix: string) {
-  const entries: ConversationTime[] = []
+  const entries: StudyTimeEntry[] = []
   try {
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith(prefix)) continue
-      let entry: ConversationTime | null
+      let entry: StudyTimeEntry
       try { entry = JSON.parse(localStorage.getItem(key) ?? 'null') }
       catch { continue }
-      if (entry && key === prefix + entry.id && /^[a-f0-9-]{36}$/.test(entry.id) && validDate(entry.date) &&
-        Number.isSafeInteger(entry.ms) && entry.ms > 0 && entry.ms <= maxStudyMs) entries.push(entry)
+      if (validStudyTimeEntry(entry) && key === prefix + entry.id) entries.push(entry)
     }
   } catch { /* A browser that blocks storage can still sync live. */ }
   return entries
 }
 
-export function useConversationTiming(id: string, today: string, study: ConversationStudy,
-  save: (update: (study: ConversationStudy) => ConversationStudy) => Promise<unknown>, activity: Activity | null) {
-  const prefix = `nihongo-conversation-time:${id}:`
+export function useSyncedStudyTime(id: string, scope: 'conversation' | 'festival', today: string, saved: StudyTimeEntry[],
+  save: (entries: StudyTimeEntry[]) => Promise<unknown>, activity: Activity | null) {
+  const prefix = `nihongo-${scope}-time:${id}:`
   const [pending, setPending] = useState(() => restoreTiming(prefix))
   const [error, setError] = useState('')
   const queue = useRef(pending)
@@ -34,7 +31,7 @@ export function useConversationTiming(id: string, today: string, study: Conversa
     try {
       while (queue.current.length) {
         const entries = queue.current
-        await save(current => recordConversationTime(current, entries))
+        await save(entries)
         const ids = new Set(entries.map(entry => entry.id))
         queue.current = queue.current.filter(entry => !ids.has(entry.id))
         setPending(queue.current)
@@ -53,7 +50,7 @@ export function useConversationTiming(id: string, today: string, study: Conversa
     retry()
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
-  }, [id])
+  }, [prefix])
 
   const timer = useStudyTimer(id, today, true, (time, _, date) => {
     const entry = { id: crypto.randomUUID(), date, ms: sumStudyTime(time) }
@@ -63,9 +60,9 @@ export function useConversationTiming(id: string, today: string, study: Conversa
     setPending(queue.current)
     void flush()
   }, activity)
-  const synced = new Set(study.time.map(entry => entry.id))
+  const synced = new Set(saved.map(entry => entry.id))
   const waiting = pending.filter(entry => !synced.has(entry.id))
-  const tracked = study.time.reduce((total, entry) => total + (entry.date === today ? entry.ms : 0), timer.pendingMs)
+  const tracked = saved.reduce((total, entry) => total + (entry.date === today ? entry.ms : 0), timer.pendingMs)
     + waiting.reduce((total, entry) => total + (entry.date === today ? entry.ms : 0), 0)
   return { ...timer, tracked, waiting: waiting.length > 0, error, retry: () => void flush() }
 }

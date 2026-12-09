@@ -1,4 +1,5 @@
 import { festivalClues, festivalDeck, festivalMissions, festivalSkills, type FestivalClue, type FestivalSkill } from '../content/festival.ts'
+import { mergeStudyTimeEntries, validStudyTimeEntry, type StudyTimeEntry } from './draft.ts'
 import { profileFieldLimit } from './profile.ts'
 import { addDays, jstDate, validDate, type Score } from './progress.ts'
 
@@ -21,10 +22,12 @@ export type FestivalRound = {
   deck: string[]
   attempts: FestivalAttempt[]
 }
-export type FestivalPlayer = { id: string; name: string; rounds: FestivalRound[] }
+export type FestivalPlayer = { id: string; name: string; rounds: FestivalRound[]; time?: StudyTimeEntry[] }
 export type FestivalProgress = { players: FestivalPlayer[] }
 
 export const emptyFestival: FestivalProgress = { players: [] }
+// Old shared workspaces can keep two archived trails in addition to the signed-in learner’s trail.
+const maxSavedPlayers = 3
 const isId = (value: string) => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
 
 export function independentlySolved(attempt: FestivalAttempt) {
@@ -60,12 +63,11 @@ function updatePlayer(progress: FestivalProgress, playerId: string, update: (pla
   return next === player ? progress : { players: progress.players.map(entry => entry.id === playerId ? next : entry) }
 }
 
-export function addFestivalPlayer(progress: FestivalProgress, playerId: string, nickname: string): FestivalProgress {
+export function ensureFestivalPlayer(progress: FestivalProgress, playerId: string, displayName: string): FestivalProgress {
   if (progress.players.some(player => player.id === playerId)) return progress
-  const name = nickname.trim()
-  if (!name || name.length > profileFieldLimit || /[\r\n]/.test(name) || !isId(playerId)) throw new Error('Enter a short nickname.')
-  if (progress.players.length >= 2) throw new Error('Both festival player slots are in use.')
-  if (progress.players.some(player => player.name.toLowerCase() === name.toLowerCase())) throw new Error('Choose a different nickname for this player.')
+  const name = displayName.trim()
+  if (!name || name.length > profileFieldLimit || /[\r\n]/.test(name) || !isId(playerId)) throw new Error('Could not read your Festival profile.')
+  if (progress.players.length >= maxSavedPlayers) throw new Error('Could not add a Festival trail to this account.')
   return { players: [...progress.players, { id: playerId, name, rounds: [] }] }
 }
 
@@ -109,14 +111,24 @@ export function recordFestivalAttempt(progress: FestivalProgress, playerId: stri
   })
 }
 
+export function recordFestivalTime(progress: FestivalProgress, playerId: string, entries: StudyTimeEntry[]) {
+  return updatePlayer(progress, playerId, player => {
+    const previous = player.time ?? []
+    const time = mergeStudyTimeEntries(previous, entries)
+    return time === previous ? player : { ...player, time }
+  })
+}
+
 export function validateFestival(value: unknown): FestivalProgress {
   const progress = value as FestivalProgress
-  if (!progress || !Array.isArray(progress.players) || progress.players.length > 2) throw new Error('Invalid festival progress.')
+  if (!progress || !Array.isArray(progress.players) || progress.players.length > maxSavedPlayers) throw new Error('Invalid festival progress.')
   const playerIds = new Set<string>()
   for (const player of progress.players) {
     if (!player || !isId(player.id) || playerIds.has(player.id) || typeof player.name !== 'string' ||
       !player.name.trim() || player.name.length > profileFieldLimit || /[\r\n]/.test(player.name) ||
-      !Array.isArray(player.rounds) || player.rounds.length > festivalMissions.length) throw new Error('Invalid festival player.')
+      !Array.isArray(player.rounds) || player.rounds.length > festivalMissions.length ||
+      (player.time !== undefined && (!Array.isArray(player.time) || !player.time.every(validStudyTimeEntry) ||
+        new Set(player.time.map(entry => entry.id)).size !== player.time.length))) throw new Error('Invalid festival player.')
     playerIds.add(player.id)
     for (const [index, round] of player.rounds.entries()) {
       const previous = player.rounds[index - 1]

@@ -1,103 +1,47 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { festivalClues, festivalMissions, festivalSkills, type FestivalClue, type FestivalSkill } from '../content/festival.ts'
-import { addFestivalPlayer, attemptsFor, independentlySolved, nextFestivalDate, recordFestivalAttempt, roundFinished, startFestivalRound,
+import { attemptsFor, ensureFestivalPlayer, independentlySolved, nextFestivalDate, recordFestivalAttempt, recordFestivalTime, roundFinished, startFestivalRound,
   type FestivalAttempt, type FestivalPlayer, type FestivalProgress, type FestivalResponse, type FestivalRound } from './festival-progress.ts'
 import { AudioButtons, Japanese, type Audio } from './japanese.tsx'
+import { CourseTimer } from './course-timer.tsx'
 import { shuffled } from './learning.ts'
-import { profileFieldLimit } from './profile.ts'
 import { formatStudyDate, jstDate } from './progress.ts'
 import { errorMessage } from './storage.ts'
+import { useSyncedStudyTime } from './use-synced-study-time.ts'
 
 type SaveFestival = (update: (progress: FestivalProgress) => FestivalProgress) => Promise<unknown>
 const skillName: Record<FestivalSkill, string> = {
   kana: 'Kana sounds', reading: 'Reading for meaning', listening: 'Listening', speaking: 'Speaking',
 }
 
-export function FamilyFestival({ progress, save, today, audio, suggestions, solo }: {
-  progress: FestivalProgress; save: SaveFestival; today: string; audio: Audio; suggestions: string[]
-  solo?: { id: string; name: string }
+export function FamilyFestival({ progress, save, today, audio, learner }: {
+  progress: FestivalProgress; save: SaveFestival; today: string; audio: Audio; learner: { id: string; name: string }
 }) {
-  const [playerId, selectPlayer] = useState<string>()
-  const [nickname, setNickname] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const player = progress.players.find(entry => entry.id === (solo?.id ?? playerId))
+  const savedPlayer = progress.players.find(entry => entry.id === learner.id)
+  const player = { ...learner, rounds: savedPlayer?.rounds ?? [], time: savedPlayer?.time }
+  const earlier = progress.players.filter(entry => entry.id !== learner.id && entry.rounds.some(round => round.attempts.length > 0))
 
-  async function addPlayer() {
-    const id = solo?.id ?? crypto.randomUUID()
-    if (solo) selectPlayer(id)
-    setSaving(true)
-    setError('')
-    try {
-      const date = jstDate()
-      await save(current => {
-        const next = addFestivalPlayer(current, id, solo?.name ?? nickname)
-        return solo ? startFestivalRound(next, id, 0, date) : next
-      })
-      setNickname('')
-      selectPlayer(id)
-    } catch (cause) {
-      if (solo) selectPlayer(undefined)
-      setError(errorMessage(cause))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function submitPlayer(event: FormEvent) {
-    event.preventDefault()
-    void addPlayer()
-  }
-
-  return <>
-    <section className="lesson-cover festival-cover">
-      <div>
-        <p className="eyebrow">Three short games · about 10 minutes each</p>
-        <h1>Family Festival</h1>
-        <p className="cover-summary">Try clues, collect stamps and light a lantern. Each new day uses what we learned about how you read, listen and speak.</p>
-      </div>
-      <span className="cover-kana" aria-hidden="true">🏮</span>
-    </section>
-    {player ? <PlayerTrail key={player.id} player={player} today={today} audio={audio} save={save} startPlaying={!!solo && playerId === player.id} back={solo ? undefined : () => {
-      audio.stop()
-      selectPlayer(undefined)
-    }} /> : solo ? <section className="panel">
-      <h2>Welcome, <bdi>{solo.name}</bdi></h2>
-      <p>Your answers are saved to this account. Hints, replays and skips are welcome.</p>
-      <button className="primary" type="button" disabled={saving} onClick={() => void addPlayer()}>{saving ? 'Opening…' : 'Start Day 1'}</button>
-      {error && <p className="error" role="alert">{error}</p>}
-    </section> : <section className="panel">
-      <h2>Who’s playing?</h2>
-      <p>Take turns and make sure each person chooses her own answers. Hints and replay are welcome. Anyone can skip a clue and still get a stamp.</p>
-      {progress.players.length > 0 && <div className="tiles">
-        {progress.players.map(entry => <article key={entry.id} className="inset">
-          <h3><bdi>{entry.name}</bdi></h3>
-          <p>{entry.rounds.filter(roundFinished).length} of {festivalMissions.length} stamps</p>
-          <button type="button" onClick={() => selectPlayer(entry.id)}>Play as <bdi>{entry.name}</bdi></button>
-        </article>)}
-      </div>}
-      {progress.players.length === 2 && progress.players.every(entry => entry.rounds.filter(roundFinished).length === festivalMissions.length) &&
-        <p><strong>🏮 You lit the team lantern!</strong> Both players completed the festival.</p>}
-      {progress.players.length < 2 && <form className="stack" onSubmit={submitPlayer}>
-        <label>Player nickname<input value={nickname} onChange={event => setNickname(event.target.value)} required maxLength={profileFieldLimit} autoComplete="off" /></label>
-        <div className="actions">
-          {suggestions.filter(name => !progress.players.some(entry => entry.name.toLowerCase() === name.toLowerCase())).map(name =>
-            <button key={name} type="button" onClick={() => setNickname(name)}>Use <bdi>{name}</bdi></button>)}
-          <button type="submit" className="primary" disabled={saving || !nickname.trim()}>{saving ? 'Saving…' : 'Add player'}</button>
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-      </form>}
-    </section>}
-  </>
+  return <PlayerTrail player={player} today={today} audio={audio} save={save}>
+    {earlier.length > 0 && <details className="panel">
+      <summary>Earlier Festival results on this account</summary>
+      <p>These saved results came from the old shared player list. Each new trail follows its own sign-in.</p>
+      {earlier.map(entry => <details key={entry.id}>
+        <summary><bdi>{entry.name}</bdi></summary>
+        {entry.rounds.map((round, index) => round.attempts.length > 0 && <PlacementNotes key={index} round={round} day={index + 1} />)}
+      </details>)}
+    </details>}
+  </PlayerTrail>
 }
 
-function PlayerTrail({ player, today, save, audio, back, startPlaying }: {
-  player: FestivalPlayer; today: string; save: SaveFestival; audio: Audio; back?: () => void; startPlaying: boolean
+function PlayerTrail({ player, today, save, audio, children }: {
+  player: FestivalPlayer; today: string; save: SaveFestival; audio: Audio; children: ReactNode
 }) {
-  const [playing, setPlaying] = useState(startPlaying)
+  const [playing, setPlaying] = useState(false)
   const [feedbackId, showFeedback] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const returned = useRef(false)
+  const trailHeading = useRef<HTMLHeadingElement>(null)
   const last = player.rounds.at(-1)
   const missionDone = last ? roundFinished(last) : false
   const missionIndex = player.rounds.length - (last && !missionDone ? 1 : 0)
@@ -106,12 +50,33 @@ function PlayerTrail({ player, today, save, audio, back, startPlaying }: {
   const feedback = last?.attempts.find(attempt => attempt.id === feedbackId)
   const clueId = feedback?.clueId ?? last?.deck[last.attempts.length]
   const clue = clueId ? festivalClues.get(clueId) : undefined
+  const inMission = playing && !!last && !!clue
+  const timer = useSyncedStudyTime(player.id, 'festival', today, player.time ?? [],
+    entries => save(current => recordFestivalTime(current, player.id, entries)),
+    inMission ? (clue.skill === 'reading' ? 'kana' : clue.skill) : null)
+
+  useEffect(() => {
+    if (!inMission && returned.current) {
+      trailHeading.current?.focus({ preventScroll: true })
+      trailHeading.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [inMission])
+
+  function backToTrail() {
+    audio.stop()
+    showFeedback(undefined)
+    returned.current = true
+    setPlaying(false)
+  }
 
   async function start() {
     setError('')
     setSaving(true)
     try {
-      await save(current => startFestivalRound(current, player.id, missionIndex, jstDate()))
+      if (!last || missionDone) {
+        const date = jstDate()
+        await save(current => startFestivalRound(ensureFestivalPlayer(current, player.id, player.name), player.id, missionIndex, date))
+      }
       setPlaying(true)
     } catch (cause) {
       setError(errorMessage(cause))
@@ -136,42 +101,65 @@ function PlayerTrail({ player, today, save, audio, back, startPlaying }: {
     }
   }
 
-  return <section className="panel festival-trail">
-    <div className="actions festival-trail-heading">
-      <h2><bdi>{player.name}</bdi>’s festival trail</h2>
-      {back && <button type="button" onClick={back} disabled={saving}>Switch player</button>}
-    </div>
-    <ol className="festival-stamps">
-      {festivalMissions.map((mission, index) => {
-        const round = player.rounds[index]
-        return <li key={mission.title} data-stamped={round && roundFinished(round) ? 'true' : undefined}>
-          <strong>Day {index + 1}</strong>
-          <span>{mission.title}</span>
-          <small>{round ? roundFinished(round) ? 'Stamp earned' : `${round.attempts.length}/${round.deck.length} clues saved` : 'Unplayed'}</small>
-        </li>
-      })}
-    </ol>
-    {playing && last && clue ? <>
-      <Puzzle key={clue.id} clue={clue} audio={audio} busy={saving} record={record} feedback={feedback}
-        position={`${feedback ? last.attempts.length : last.attempts.length + 1} of ${last.deck.length}`}
-        next={() => { audio.stop(); showFeedback(undefined); if (missionDone) setPlaying(false) }} final={missionDone} />
-      <button type="button" onClick={() => { audio.stop(); setPlaying(false); showFeedback(undefined) }} disabled={saving}>Pause mission</button>
-    </> : missionIndex === festivalMissions.length ? <p><strong>🏮 Trail complete!</strong> Your stamps are saved. Open the notes to see what to try next.</p>
-      : <>
-        <h3>{festivalMissions[missionIndex].title}</h3>
-        <p>{festivalMissions[missionIndex].story}</p>
-        {!canPlay && openingDate
-          ? <p>Next mission opens {formatStudyDate(openingDate)} JST. The gap lets us check what sticks.</p>
-          : <button type="button" className="primary" onClick={() => void start()} disabled={saving || !canPlay}>{saving ? 'Opening…' : last && !missionDone ? 'Continue mission' : `Start Day ${missionIndex + 1}`}</button>}
+  return <div className="course-layout festival-course">
+    {!inMission && <section className="lesson-cover course-cover festival-cover">
+      <div>
+        <p className="eyebrow">Three short games · about 10 minutes each</p>
+        <h1>Family Festival</h1>
+        <p className="cover-summary">Solve clues and earn a stamp each day. Your next mission uses what you’ve practised.</p>
+      </div>
+      <span className="cover-kana" aria-hidden="true">🏮</span>
+    </section>}
+    <CourseTimer timer={timer} ms={timer.tracked} active={inMission} context="today" label="Festival study timer"
+      waiting={timer.waiting} error={timer.error} retry={timer.retry}>
+      {inMission && <button type="button" className="course-link" onClick={backToTrail} disabled={saving}>Back to trail</button>}
+    </CourseTimer>
+    <section className="panel course-stage festival-trail">
+      {inMission ? <>
+        <p className="eyebrow">Family Festival · Day {player.rounds.length}</p>
+        <h1>{festivalMissions[player.rounds.length - 1].title}</h1>
+        <Puzzle key={clue.id} clue={clue} audio={audio} busy={saving} record={record} feedback={feedback}
+          position={`${feedback ? last.attempts.length : last.attempts.length + 1} of ${last.deck.length}`}
+          next={() => {
+            if (missionDone) backToTrail()
+            else { audio.stop(); showFeedback(undefined) }
+          }} final={missionDone} />
+      </> : <>
+        <h2 ref={trailHeading} tabIndex={-1}>{last ? <><bdi>{player.name}</bdi>’s festival trail</> : <>Welcome, <bdi>{player.name}</bdi></>}</h2>
+        {!last && <p>Your answers are saved to this account. Hints, replays and skips are welcome.</p>}
+        <ol className="festival-stamps" aria-label="Mission progress">
+          {festivalMissions.map((mission, index) => {
+            const round = player.rounds[index]
+            return <li key={mission.title} aria-current={canPlay && index === missionIndex ? 'step' : undefined}
+              data-stamped={round && roundFinished(round) ? 'true' : undefined}>
+              <strong>Day {index + 1}</strong>
+              <span>{mission.title}</span>
+              <small>{round ? roundFinished(round) ? 'Stamp earned' : `${round.attempts.length}/${round.deck.length} clues saved` : 'Unplayed'}</small>
+            </li>
+          })}
+        </ol>
+        {missionIndex === festivalMissions.length
+          ? <p><strong>🏮 Trail complete!</strong> Your stamps are saved. Open your progress to see what to try next.</p>
+          : <>
+            <h3>{festivalMissions[missionIndex].title}</h3>
+            <p>{festivalMissions[missionIndex].story}</p>
+            {!canPlay && openingDate
+              ? <p>Next mission opens {formatStudyDate(openingDate)} JST. The gap lets us check what sticks.</p>
+              : <button type="button" className="primary course-primary" onClick={() => void start()} disabled={saving || !canPlay}>
+                {saving ? 'Opening…' : last && !missionDone ? 'Continue mission' : `Start Day ${missionIndex + 1}`}
+              </button>}
+          </>}
+        {player.rounds.some(round => round.attempts.length > 0) && <details className="course-support">
+          <summary>Placement notes for a parent</summary>
+          <p>These are small samples for choosing the next activities. They don’t give a fluency level. Reading means finding the meaning, not reading aloud.</p>
+          {player.rounds.map((round, index) => round.attempts.length > 0 && <PlacementNotes key={index} round={round} day={index + 1} />)}
+          {last && missionDone && <NextPractice round={last} />}
+        </details>}
       </>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {player.rounds.some(round => round.attempts.length > 0) && <details>
-      <summary>Placement notes for a parent</summary>
-      <p>These are small samples for choosing the next activities. They don’t give a fluency level. Reading means finding the meaning, not reading aloud.</p>
-      {player.rounds.map((round, index) => round.attempts.length > 0 && <PlacementNotes key={index} round={round} day={index + 1} />)}
-      {last && missionDone && <NextPractice round={last} />}
-    </details>}
-  </section>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+    {!inMission && children}
+  </div>
 }
 
 function Puzzle({ clue, audio, busy, record, feedback, position, next, final }: {
@@ -185,51 +173,57 @@ function Puzzle({ clue, audio, busy, record, feedback, position, next, final }: 
   const [source, setSource] = useState<'self' | 'partner'>('self')
   const [order] = useState(() => clue.skill === 'speaking' ? [] : shuffled(clue.choices.map((_, index) => index)))
   const region = useRef<HTMLElement>(null)
-  useEffect(() => { region.current?.focus() }, [feedback?.id])
+  useEffect(() => {
+    region.current?.focus({ preventScroll: true })
+    region.current?.scrollIntoView({ block: 'nearest' })
+  }, [feedback?.id])
 
   function submit(response: FestivalResponse) {
     const help = model || (response.type === 'speaking' && response.score === 1) ? 'model' : hint ? 'hint' : 'none'
     void record({ response, help, plays, slow })
   }
 
-  return <section className="inset festival-puzzle" ref={region} tabIndex={-1} aria-labelledby="festival-clue-title">
+  return <section className="course-question festival-puzzle" ref={region} tabIndex={-1} aria-labelledby="festival-clue-title">
     <p className="eyebrow">Clue {position} · {skillName[clue.skill]}</p>
-    <h3 id="festival-clue-title">{clue.task}</h3>
+    <h2 id="festival-clue-title">{clue.task}</h2>
     {feedback ? <>
-      <ClueFeedback clue={clue} attempt={feedback} audio={audio} />
-      <button type="button" className="primary" onClick={next}>{final ? 'Collect my stamp' : 'Next clue'}</button>
+      <div className="course-feedback"><ClueFeedback clue={clue} attempt={feedback} audio={audio} /></div>
+      <button type="button" className="primary course-primary" onClick={next}>{final ? 'See my stamp' : 'Next clue'}</button>
     </> : <>
       {(clue.skill === 'listening' || clue.skill === 'speaking')
-        ? <AudioButtons audio={audio} text={clue.japanese} subject="the host’s clue" onHeard={pace => {
+        ? <AudioButtons audio={audio} text={clue.japanese} subject="the host’s clue" naturalFirst onHeard={pace => {
           setPlays(count => Math.min(100, count + 1))
           if (pace === 'slow') setSlow(true)
         }} />
         : <p className={`jp festival-japanese${clue.skill === 'kana' ? ' glyph' : ''}`}><Japanese text={clue.japanese} furigana={false} /></p>}
-      <div className="actions">
-        <button type="button" onClick={() => showHint(true)} disabled={hint || busy}>I’d like a hint</button>
-        <button type="button" disabled={busy} onClick={() => submit(clue.skill === 'speaking'
-          ? { type: 'speaking', score: null, source } : { type: 'choice', option: null })}>Skip this clue</button>
-      </div>
-      {hint && <p role="status">{clue.hint}</p>}
       {clue.skill === 'speaking' ? <>
         <p>Say your answer aloud. Then choose how it went. The portal doesn’t record or score your voice.</p>
-        <label>Who heard the answer?
-          <select value={source} onChange={event => setSource(event.target.value === 'partner' ? 'partner' : 'self')} disabled={busy}>
-            <option value="self">Just me</option><option value="partner">A parent or speaking partner</option>
-          </select>
-        </label>
-        <button type="button" disabled={model || busy} onClick={() => { audio.stop(); showModel(true) }}>Use a model for help</button>
-        {model && <SpeakingModel clue={clue} audio={audio} />}
         <div className="answer-options">
           <button type="button" disabled={busy || hint || model} onClick={() => submit({ type: 'speaking', score: 3, source })}>I said it on my own</button>
           <button type="button" disabled={busy} onClick={() => submit({ type: 'speaking', score: 2, source })}>I said part of it or needed a little help</button>
           <button type="button" disabled={busy} onClick={() => submit({ type: 'speaking', score: 1, source })}>I needed a model to say it</button>
           <button type="button" disabled={busy} onClick={() => submit({ type: 'speaking', score: 0, source })}>I tried and couldn’t say it yet</button>
         </div>
-      </> : <div className="answer-options">
-        {order.map(index => <button key={index} type="button" disabled={busy || (clue.skill === 'listening' && (!plays || audio.active))}
+      </> : clue.skill === 'listening' && !plays ? <p className="muted">Listen to the full clip to see the answers.</p> : <div className="answer-options">
+        {order.map(index => <button key={index} type="button" disabled={busy || (clue.skill === 'listening' && audio.active)}
           onClick={() => submit({ type: 'choice', option: index })}>{clue.choices[index]}</button>)}
       </div>}
+      <details className="course-support">
+        <summary>{clue.skill === 'speaking' ? 'Help and partner feedback' : 'Need a hint?'}</summary>
+        {clue.skill === 'speaking' && <>
+          <label>Who heard the answer?
+            <select value={source} onChange={event => setSource(event.target.value === 'partner' ? 'partner' : 'self')} disabled={busy}>
+              <option value="self">Just me</option><option value="partner">A parent or speaking partner</option>
+            </select>
+          </label>
+          {model ? <SpeakingModel clue={clue} audio={audio} />
+            : <button type="button" className="course-link" disabled={busy} onClick={() => { audio.stop(); showModel(true) }}>Show a model</button>}
+        </>}
+        {hint ? <p role="status">{clue.hint}</p>
+          : <button type="button" className="course-link" onClick={() => showHint(true)} disabled={busy}>Show a hint</button>}
+      </details>
+      <button className="course-link" type="button" disabled={busy} onClick={() => submit(clue.skill === 'speaking'
+        ? { type: 'speaking', score: null, source } : { type: 'choice', option: null })}>Skip this clue</button>
       {busy && <p role="status">Saving your clue…</p>}
     </>}
   </section>

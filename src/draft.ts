@@ -1,7 +1,7 @@
 import { blocks, type Activity } from '../content/curriculum.ts'
 import { kanaItems } from '../content/kana.ts'
 import { lessonId, lessons } from '../content/lessons.ts'
-import { emptyProgress, validateProgress, zeroMinutes, type Session } from './progress.ts'
+import { emptyProgress, validDate, validateProgress, zeroMinutes, type Session } from './progress.ts'
 
 export const checkKinds = ['kana', 'reading', 'listening', 'vocabulary', 'grammar'] as const
 export type CheckKind = typeof checkKinds[number]
@@ -25,9 +25,27 @@ export type StudyDraft = {
 }
 
 export type StudyTime = Record<Activity, number>
+export type StudyTimeEntry = { id: string; date: string; ms: number }
 export const minuteMs = 60_000
 export const maxStudyMs = 1440 * minuteMs
 export const sumStudyTime = (time: StudyTime) => Object.values(time).reduce((total, ms) => total + ms, 0)
+
+export function validStudyTimeEntry(entry: StudyTimeEntry) {
+  return entry && typeof entry.id === 'string' && /^[a-f0-9-]{36}$/.test(entry.id) &&
+    typeof entry.date === 'string' && validDate(entry.date) &&
+    Number.isSafeInteger(entry.ms) && entry.ms > 0 && entry.ms <= maxStudyMs
+}
+
+export function mergeStudyTimeEntries(previous: StudyTimeEntry[], entries: StudyTimeEntry[]) {
+  const seen = new Set(previous.map(entry => entry.id))
+  const added = entries.filter(entry => {
+    if (seen.has(entry.id)) return false
+    if (!validStudyTimeEntry(entry)) throw new Error('Could not sync study time.')
+    seen.add(entry.id)
+    return true
+  })
+  return added.length ? [...previous, ...added] : previous
+}
 
 function wholeStudyMinutes(time: StudyTime): Session['minutes'] {
   const minutes = { ...zeroMinutes }

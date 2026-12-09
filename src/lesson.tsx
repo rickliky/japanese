@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNod
 import { blocks, dailyMinutes, kanaPassRatio, rubric, skillLabels, sourceLabels, supportedPassScore, type Activity } from '../content/curriculum.ts'
 import { friendSheet, interviewBank, lessonId, lessons, type Lesson } from '../content/lessons.ts'
 import { CheckExercise, GuidedNamePractice, ReviewDeck } from './checks.tsx'
+import { CourseTimer } from './course-timer.tsx'
 import { addStudyTime, checkKinds, draftKey, draftStudyTime, sumStudyTime, type CheckKind, type KanaRun, type StudyActivity, type StudyDraft } from './draft.ts'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { PersonalPractice } from './learner-profile.tsx'
@@ -19,7 +20,7 @@ export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'st
 export const studyPlanLink = '#progress/plan'
 
 type LessonSection = StudyActivity | 'plan' | 'log' | 'check-speaking' | `check-${CheckKind}`
-type MoveTo = (section: LessonSection) => void
+type MoveTo = (section: LessonSection, completed?: Activity) => void
 
 // Older check and log URLs now point to sections of the same lesson.
 export function lessonSection(mode?: string, detail?: string) {
@@ -79,10 +80,10 @@ function StudyGuide({ lesson, reviewCount, completed, marks, moveTo }: {
       <div className="study-plan-heading">
         <div><p className="eyebrow">Step by step</p><h2 id="study-plan-title">Your 60-minute plan</h2></div>
         {reviewCount > 0 && <button type="button" className="review-shortcut" onClick={() => moveTo('review')}>
-          Start with review · {reviewCount} due
+          Review due · {reviewCount} items
         </button>}
       </div>
-      <p><strong>{completed.size} of {blocks.length} study steps done.</strong> Follow the steps in order. Each check is right beside its practice. You can mark a study step done and move on even if you still need to retake its check.</p>
+      <p><strong>{completed.size} of {blocks.length} study steps done.</strong> Each check is beside its practice. Moving on after practice marks the step done; the check result is recorded separately.</p>
       {reviewCount > 0 && <p>Use the first few minutes to recall due items within today’s vocabulary time.</p>}
       <ol className="activity-plan">
         {blocks.map(([key, title, minutes], index) => {
@@ -133,7 +134,26 @@ export function goToActivity(activity: string) {
   return true
 }
 
-type StepChecklist = { saved: ReadonlySet<Activity>; completed: ReadonlySet<Activity>; toggle: (key: Activity, checked: boolean) => void }
+function lessonActivityInView(): Activity | null {
+  const timer = document.querySelector('.lesson-course .course-timer')?.getBoundingClientRect()
+  const top = timer && timer.top <= 1 ? timer.bottom : 0
+  const bottom = window.innerHeight
+  const focused = document.activeElement
+  const control = focused?.matches('button, input, select, textarea, summary') ? focused.getBoundingClientRect() : undefined
+  let activity: Activity | null = null
+  let mostVisible = 0
+  for (const zone of document.querySelectorAll<HTMLElement>('.lesson-course [data-study-activity]')) {
+    const bounds = zone.getBoundingClientRect()
+    const visible = Math.min(bottom, bounds.bottom) - Math.max(top, bounds.top)
+    const kind = (zone.dataset.studyActivity || null) as Activity | null
+    if (visible > 0 && control && control.top >= top && control.bottom <= bottom && zone.contains(focused)) return kind
+    if (visible > mostVisible) {
+      activity = kind
+      mostVisible = visible
+    }
+  }
+  return activity
+}
 
 function updateCompletedActivities(session: Session, key: Activity, checked: boolean) {
   const completed = new Set(session.completedActivities ?? [])
@@ -143,7 +163,7 @@ function updateCompletedActivities(session: Session, key: Activity, checked: boo
 }
 
 function ActivitySection({ activity, title, lesson, steps, moveTo, children }: {
-  activity: Activity; title: string; lesson: Lesson; steps: StepChecklist; moveTo: MoveTo; children: ReactNode
+  activity: Activity; title: string; lesson: Lesson; steps: ReadonlySet<Activity>; moveTo: MoveTo; children: ReactNode
 }) {
   const index = blocks.findIndex(([key]) => key === activity)
   const id = `activity-${activity}`
@@ -153,14 +173,12 @@ function ActivitySection({ activity, title, lesson, steps, moveTo, children }: {
     <h2 id={`${id}-title`}>{title}</h2>
     <StudyFocus expectation={lesson.guide.expectations[activity]} />
     {children}
-    <div className="actions step-footer">
-      <label className="toggle"><input type="checkbox" checked={steps.completed.has(activity)} disabled={steps.saved.has(activity)}
-        onChange={event => steps.toggle(activity, event.target.checked)} />
-        {steps.saved.has(activity) ? 'Done in a saved session' : 'Mark this study step done'}
-      </label>
-      <button className="primary" type="button" onClick={() => moveTo(next?.[0] ?? 'results')}>
+    <div className="step-footer">
+      <p className="muted">{steps.has(activity) ? 'Practice step complete' : 'When you’ve tried this practice, move on to mark it done.'}</p>
+      <button className="primary course-primary" type="button" onClick={() => moveTo(next?.[0] ?? 'results', activity)}>
         Next: {next?.[1] ?? 'review results and save'}
       </button>
+      {!steps.has(activity) && <button className="course-link" type="button" onClick={() => moveTo(next?.[0] ?? 'results')}>Skip for now</button>}
     </div>
   </section>
 }
@@ -177,7 +195,7 @@ function InlineCheck({ kind, label, mark, children }: {
 function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo, timer }: {
   exercise: Omit<ComponentProps<typeof CheckExercise>, 'kind' | 'record'>
   reviewIds: string[]; record: (check: Check, section: LessonSection) => void
-  profile?: LearnerProfile; steps: StepChecklist; moveTo: MoveTo; timer: ReturnType<typeof useStudyTimer>
+  profile?: LearnerProfile; steps: ReadonlySet<Activity>; moveTo: MoveTo; timer: ReturnType<typeof useStudyTimer>
 }) {
   const { lesson, preferences, audio, recorded, marks } = exercise
   const priority = new Set(lesson.guide.priorityWords)
@@ -189,7 +207,9 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo, time
     <CheckExercise {...exercise} kind={kind} record={check => record(check, `check-${kind}`)} />
   </InlineCheck>
   return <>
-    <StudyGuide lesson={lesson} reviewCount={reviewIds.length} completed={steps.completed} marks={marks} moveTo={moveTo} />
+    <div data-study-activity="">
+      <StudyGuide lesson={lesson} reviewCount={reviewIds.length} completed={steps} marks={marks} moveTo={moveTo} />
+    </div>
     {reviewIds.length > 0 && <section className="panel study-activity" id="activity-review" tabIndex={-1}
       aria-labelledby="activity-review-title" data-study-activity="vocabulary">
       <h2 id="activity-review-title">Begin with retrieval</h2>
@@ -254,9 +274,8 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo, time
       {timer.status === 'away' && <p role="status">Off-page speaking timer running.</p>}
       <FriendSheet lesson={lesson} />
       <InlineCheck kind="speaking" label="Speaking check" mark={marks.speaking}>
-        <EvidenceForm lesson={lesson} speakingOnly record={check => record(check, 'check-speaking')} />
-        {recorded.findLast(check => check.skill === 'speaking')?.score != null &&
-          <p role="status">Speaking result added to this session.</p>}
+        <EvidenceForm lesson={lesson} speakingOnly previous={recorded.findLast(check => check.skill === 'speaking')}
+          record={check => record(check, 'check-speaking')} />
       </InlineCheck>
     </ActivitySection>
     <ActivitySection activity="interview" title="Interview practice and wrap-up" {...sectionProps}>
@@ -317,36 +336,64 @@ export function InterviewPrompt({ lesson, preferences, audio, profile }: { lesso
 type EvidenceSkill = 'listening' | 'speaking' | 'pronunciation' | 'interview'
 const oralSkills: EvidenceSkill[] = ['listening', 'speaking', 'pronunciation', 'interview']
 
-function EvidenceForm({ lesson, record, speakingOnly = false }: { lesson: Lesson; record: (check: Check) => void; speakingOnly?: boolean }) {
+function EvidenceForm({ lesson, record, speakingOnly = false, previous }: {
+  lesson: Lesson; record: (check: Check) => void; speakingOnly?: boolean; previous?: Check
+}) {
   const [skill, setSkill] = useState<EvidenceSkill>('speaking')
   const [score, setScore] = useState<Score | null>(null)
   const [source, setSource] = useState<Source>('self-report')
   const [notes, setNotes] = useState('')
   const [plays, setPlays] = useState('')
+  const [tryingAgain, setTryingAgain] = useState(false)
   const available = skill === 'pronunciation'
     ? ['native-feedback', 'assessable-audio'] as const
     : ['self-report', 'native-feedback', 'assessable-audio'] as const
 
-  function addEvidence() {
-    if (score === null) return
+  function addEvidence(result = score) {
+    if (result === null) return
     record({
       itemId: skill === 'interview' ? lesson.interviewId : quizId(lesson, skill),
       skill, mode: skill === 'listening' ? 'recognition' : 'application',
-      assistance: score === 1 ? 'substantial' : score === 2 ? 'some' : 'none',
-      source, score, notes,
+      assistance: result === 1 ? 'substantial' : result === 2 ? 'some' : 'none',
+      source, score: result, notes,
       ...(skill === 'listening' && plays !== '' ? { plays: Number(plays) } : {}),
     })
     setScore(null)
     setNotes('')
     setPlays('')
+    setTryingAgain(false)
   }
 
+  const sourceField = <label>Evidence source
+    <select value={source} onChange={event => setSource(event.target.value as Source)}>
+      {available.map(entry => <option key={entry} value={entry}>{sourceLabels[entry]}</option>)}
+    </select>
+  </label>
+  const notesField = <label>Evidence notes (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
+  if (speakingOnly && previous?.score != null && !tryingAgain) return <>
+    <div className="course-feedback" role="status"><strong>Speaking result added to this session.</strong> {previous.score} — {rubric[previous.score]}</div>
+    <button className="course-link" type="button" onClick={() => setTryingAgain(true)}>Try speaking again</button>
+  </>
+  if (speakingOnly) return <div className="course-question">
+    <p>Say your answer aloud, then choose how it went. You can pass with a little help. Your voice isn’t recorded.</p>
+    <div className="answer-options">
+      {([3, 2, 1, 0, 4] as const).map(result => <button type="button" key={result} onClick={() => addEvidence(result)}>
+        {result} — {rubric[result]}
+      </button>)}
+    </div>
+    <details className="course-support">
+      <summary>Partner feedback or notes</summary>
+      {sourceField}
+      {notesField}
+    </details>
+  </div>
+
   return <fieldset>
-    <legend>{speakingOnly ? 'Record how it went' : 'Record an oral or interview check'}</legend>
-    {!speakingOnly && skill !== 'pronunciation' && <StudyFocus expectation={lesson.guide.expectations[skill]} />}
+    <legend>Record an oral or interview check</legend>
+    {skill !== 'pronunciation' && <StudyFocus expectation={lesson.guide.expectations[skill]} />}
     <p>Only add a score after an attempt. {skill === 'speaking' && 'Choose 2 if you managed part of the task or needed a little help; choose 3 if you did it on your own.'} Use the notes for specific feedback.</p>
     <div className="form-grid">
-      {!speakingOnly && <label>Skill
+      <label>Skill
         <select value={skill} onChange={event => {
           const next = event.target.value as EvidenceSkill
           setSkill(next)
@@ -355,12 +402,8 @@ function EvidenceForm({ lesson, record, speakingOnly = false }: { lesson: Lesson
         }}>
           {oralSkills.map(entry => <option key={entry} value={entry}>{skillLabels[entry]}</option>)}
         </select>
-      </label>}
-      <label>Evidence source
-        <select value={source} onChange={event => setSource(event.target.value as Source)}>
-          {available.map(entry => <option key={entry} value={entry}>{sourceLabels[entry]}</option>)}
-        </select>
       </label>
+      {sourceField}
       <label>Result and help needed
         <select value={score ?? ''} onChange={event => setScore(event.target.value === '' ? null : Number(event.target.value) as Score)}>
           <option value="">Not assessed</option>
@@ -371,9 +414,9 @@ function EvidenceForm({ lesson, record, speakingOnly = false }: { lesson: Lesson
         <input type="number" min="1" step="1" value={plays} onChange={event => setPlays(event.target.value)} />
       </label>}
     </div>
-    <label>Evidence notes (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
+    {notesField}
     <button type="button" disabled={score === null || (skill === 'listening' && plays !== '' && (!Number.isInteger(Number(plays)) || Number(plays) < 1))}
-      onClick={addEvidence}>{speakingOnly ? 'Record speaking result' : 'Add evidence to draft'}</button>
+      onClick={() => addEvidence()}>Add evidence to draft</button>
   </fieldset>
 }
 
@@ -403,7 +446,7 @@ function SessionForm({ draft, setDraft, lesson, record, save, busy, revision, sy
   const saveButton = <button className="primary" disabled={busy} type="submit">
     {busy ? 'Saving…' : `Save ${revision ? 'correction' : 'study session'} ${synced ? 'and sync' : 'locally'}`}
   </button>
-  return <section className="panel study-activity" id="activity-log" tabIndex={-1} aria-labelledby="session-log-title">
+  return <section className="panel study-activity" id="activity-log" tabIndex={-1} aria-labelledby="session-log-title" data-study-activity="">
     <h2 id="session-log-title">{revision ? 'Correct a saved session' : 'Save your session'}</h2>
     {revision
       ? <p>This correction will supersede the original in totals. Both versions stay in history.</p>
@@ -512,7 +555,7 @@ function DailyResults({ lesson, assessment, hasDraft, saved, schedule, moveTo, b
     speaking: `${lesson.guide.expectations.speaking.focus} Record a result of ${supportedPassScore}/4 or higher.`,
   }
   const nextLesson = lessons[lesson.day]
-  return <section className="panel assessment-results study-activity" id="activity-results" tabIndex={-1} aria-labelledby="assessment-results-title">
+  return <section className="panel assessment-results study-activity" id="activity-results" tabIndex={-1} aria-labelledby="assessment-results-title" data-study-activity="">
     <p className="eyebrow">Daily assessment</p>
     <h2 id="assessment-results-title">Did you meet today’s targets?</h2>
     {saved && <p role="status"><strong>Study session saved.</strong> {schedule.complete ? 'All four passes are recorded.' : 'You can come back to any check still open below.'}</p>}
@@ -572,7 +615,7 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
     if (current.resume.mode !== 'study' || current.resume.activity || timed === current) return timed
     const activity = blocks.find(([key]) => time[key] > 0)?.[0]
     return activity ? { ...timed, resume: resumeAt(activity) } : timed
-  }))
+  }), lessonActivityInView)
   const studyMs = sumStudyTime(draftStudyTime(workspace.draft)) + timer.pendingMs
 
   async function save(event: FormEvent) {
@@ -608,38 +651,29 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
   const priorSessions = savedSessions.filter(session => session.id !== draft.id)
   const assessment = lessonResult(lesson, [...priorSessions, draft])
   const savedSteps = completedStudySteps(lesson, priorSessions)
-  const steps: StepChecklist = {
-    saved: savedSteps,
-    completed: new Set([...savedSteps, ...(draft.completedActivities ?? [])]),
-    toggle: (key, checked) => workspace.edit(current => ({
-      ...current, resume: resumeAt(key),
-      session: { ...current.session, completedActivities: updateCompletedActivities(current.session, key, checked) },
-    })),
-  }
-  const moveTo: MoveTo = section => {
+  const steps = new Set([...savedSteps, ...(draft.completedActivities ?? [])])
+  const moveTo: MoveTo = (section, completed) => {
     audio.stop()
     if (timer.status === 'away' && (section === 'results' || section === 'log')) timer.toggleAway()
-    if (goToActivity(section) && section !== 'plan' && workspace.hasDraft) {
+    if (goToActivity(section) && section !== 'plan' && (workspace.hasDraft || completed)) {
       const resume = resumeAt(section)
-      workspace.edit(current => current.resume.mode === resume.mode && current.resume.check === resume.check && current.resume.activity === resume.activity
-        ? current : { ...current, resume })
+      const markDone = completed && !steps.has(completed)
+      workspace.edit(current => {
+        if (!markDone && current.resume.mode === resume.mode && current.resume.check === resume.check && current.resume.activity === resume.activity) return current
+        return {
+          ...current, resume,
+          session: markDone ? { ...current.session, completedActivities: updateCompletedActivities(current.session, completed, true) } : current.session,
+        }
+      })
     }
   }
   const resume = workspace.draft.resume
-  const unfinished = blocks.find(([activity]) => !steps.completed.has(activity))
+  const unfinished = blocks.find(([activity]) => !steps.has(activity))
   const start = reviewIds.length > 0 ? 'review' : unfinished?.[0] ?? 'results'
   const resumeSection = lessonSection(resume.mode, resume.mode === 'check' ? resume.check : resume.activity)
   const canResume = workspace.hasDraft && resumeSection && (resumeSection !== 'review' || reviewIds.length > 0)
-  const timingStatus = {
-    waiting: 'Starts automatically when you reach a study step.',
-    running: 'Tracking time on this step.',
-    idle: 'Paused after 3 minutes without activity. Tap or scroll to continue.',
-    paused: 'Paused. Resume when you’re ready.',
-    away: 'Tracking your off-page speaking practice.',
-    'different-date': 'Save this draft before tracking time for a new JST study date.',
-  }[timer.status]
-  return <>
-    <section className="lesson-cover">
+  return <div className="course-layout lesson-course">
+    <section className="lesson-cover course-cover" data-study-activity="">
       <div>
         <p className="eyebrow">Week 1 <span aria-hidden="true">·</span> Day {String(lesson.day).padStart(2, '0')} <span aria-hidden="true">·</span> {dailyMinutes} minutes</p>
         <h1>{lesson.title}</h1>
@@ -652,21 +686,18 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
               goToActivity(resumeSection)
             } else moveTo(start)
           }}>{canResume ? 'Continue where you left off' : start === 'review' ? 'Start with review' : start === 'results' ? 'Review today’s results' : `Start: ${unfinished?.[1]}`}</button>
-          <button type="button" onClick={() => moveTo('plan')}>See today’s plan</button>
+          <button className="cover-link" type="button" onClick={() => moveTo('plan')}>See today’s plan</button>
         </div>}
       </div>
       <span className="cover-kana" lang="ja" aria-hidden="true">{kanaFor(lesson)[0].glyph}</span>
     </section>
-    {!revision && <nav className="actions lesson-shortcuts" aria-label="Lesson shortcuts">
-      <button type="button" onClick={() => moveTo('results')}>Check results</button>
-      <button type="button" onClick={() => moveTo('log')}>Save progress</button>
-    </nav>}
-    {!revision && <section className="panel study-timer" aria-label="Study timer">
-      <div><strong>Study timer · {studyTimeLabel(studyMs)}</strong><div className="muted">{timingStatus}</div></div>
-      <button type="button" onClick={timer.togglePause} disabled={timer.status === 'different-date'}>
-        {timer.status === 'paused' ? 'Resume timer' : 'Pause timer'}
-      </button>
-    </section>}
+    {!revision && <CourseTimer timer={timer} ms={studyMs} context={`this session · ${dailyMinutes} min plan`}
+      active={timer.inPractice || timer.status === 'away' || timer.status === 'different-date'}>
+      <nav className="lesson-shortcuts" aria-label="Lesson shortcuts">
+        <button className="course-link" type="button" onClick={() => moveTo('results')}>Results</button>
+        <button className="course-link" type="submit" form={sessionFormId} disabled={busy || !workspace.hasDraft}>Save session</button>
+      </nav>
+    </CourseTimer>}
     {workspace.status && <p role="status" className="draft-status">{workspace.status}</p>}
     {workspace.needsSync && <div className="actions">
       {workspace.status === studyConflict ? <button type="button" onClick={() => {
@@ -689,5 +720,5 @@ function LessonWorkspace({ lesson, preferences, audio, reviewIds, schedule, save
       if (patch.minutes || patch.date !== undefined) timer.release()
     }}
       lesson={lesson} record={check => record(check, 'log')} save={save} busy={busy} revision={revision} synced={!!cloud} studyMs={studyMs} message={message} />
-  </>
+  </div>
 }

@@ -1,5 +1,5 @@
 import { baselineClues, conversationClues, followUpClues, type ConversationFocus } from '../content/conversation.ts'
-import { maxStudyMs } from './draft.ts'
+import { mergeStudyTimeEntries, validStudyTimeEntry, type StudyTimeEntry } from './draft.ts'
 import { addDays, jstDate, validDate, type Score } from './progress.ts'
 
 export const studyLengths = [15, 30, 45, 60] as const
@@ -37,13 +37,12 @@ export type ConversationReflection = {
   gap: string
   focus: ConversationFocus
 }
-export type ConversationTime = { id: string; date: string; ms: number }
 export type ConversationStudy = {
   version: 1
   settings: Settings
   attempts: ConversationAttempt[]
   reflections: ConversationReflection[]
-  time: ConversationTime[]
+  time: StudyTimeEntry[]
 }
 
 export const emptyConversation: ConversationStudy = {
@@ -80,10 +79,6 @@ function validReflection(reflection: ConversationReflection) {
     Boolean(reflection.understood.trim() || reflection.gap.trim())
 }
 
-function validTime(entry: ConversationTime) {
-  return entry && isId(entry.id) && isDate(entry.date) && Number.isSafeInteger(entry.ms) && entry.ms > 0 && entry.ms <= maxStudyMs
-}
-
 function validSettings(settings: Settings) {
   return settings && (settings.minutes === null || studyLengths.includes(settings.minutes)) &&
     Array.isArray(settings.days) && settings.days.every(day => encounterDays.includes(day)) &&
@@ -95,7 +90,7 @@ export function validateConversation(value: unknown): ConversationStudy {
   const unique = <T extends { id: string }>(entries: T[], check: (entry: T) => boolean) =>
     Array.isArray(entries) && entries.every(check) && new Set(entries.map(entry => entry.id)).size === entries.length
   if (!study || study.version !== 1 || !validSettings(study.settings) ||
-    !unique(study.attempts, validAttempt) || !unique(study.reflections, validReflection) || !unique(study.time, validTime)) {
+    !unique(study.attempts, validAttempt) || !unique(study.reflections, validReflection) || !unique(study.time, validStudyTimeEntry)) {
     throw new Error('Invalid conversation study records.')
   }
   return study
@@ -153,14 +148,7 @@ export function recordConversationReflection(study: ConversationStudy, reflectio
   return { ...study, reflections: [...study.reflections, reflection] }
 }
 
-export function recordConversationTime(study: ConversationStudy, entries: ConversationTime[]): ConversationStudy {
-  const time = study.time.slice()
-  const existing = new Set(time.map(entry => entry.id))
-  for (const entry of entries) {
-    if (existing.has(entry.id)) continue
-    if (!validTime(entry)) throw new Error('Could not sync study time.')
-    time.push(entry)
-    existing.add(entry.id)
-  }
-  return time.length === study.time.length ? study : { ...study, time }
+export function recordConversationTime(study: ConversationStudy, entries: StudyTimeEntry[]): ConversationStudy {
+  const time = mergeStudyTimeEntries(study.time, entries)
+  return time === study.time ? study : { ...study, time }
 }

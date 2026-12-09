@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { baselineClues, coachClues, coachPartnerSheet, coachPhrases, coachTutorPrompt, kanaClues, type ConversationClue, type ConversationFocus } from '../content/conversation.ts'
 import { conversationFocuses, encounterDays, encounterHelp, encounterRoles, independentConversation, latestConversationReview,
-  recordConversationAttempt, recordConversationReflection, setConversationPlan, studyLengths,
+  recordConversationAttempt, recordConversationReflection, recordConversationTime, setConversationPlan, studyLengths,
   type ConversationAnswer, type ConversationAttempt, type ConversationReflection, type ConversationStudy } from './conversation-progress.ts'
-import { minuteMs } from './draft.ts'
+import { CourseTimer } from './course-timer.tsx'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { shuffled } from './learning.ts'
 import { addDays, formatStudyDate, jstDate } from './progress.ts'
 import { errorMessage } from './storage.ts'
-import { useConversationTiming } from './use-conversation-timing.ts'
+import { useSyncedStudyTime } from './use-synced-study-time.ts'
 
 type SaveStudy = (update: (study: ConversationStudy) => ConversationStudy) => Promise<unknown>
 type LearnerAudio = { audio: Audio; preferences: Preferences }
@@ -50,10 +50,8 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
     fieldNotes: 'Open coach phrase card',
   }[next]
   const activity = screen === 'today' || screen === 'reflection' ? null : studyActivities[screen]
-  const timer = useConversationTiming(id, today, study, save, activity)
-  const timingText = !activity ? 'Starts during practice' : timer.status === 'running' ? 'Tracking' : timer.status === 'away' ? 'Off-page practice'
-    : timer.status === 'idle' ? 'Inactive · tap to resume' : timer.status === 'paused' ? 'Paused'
-    : timer.status === 'different-date' ? 'Updating study date' : 'Waiting for this tab'
+  const timer = useSyncedStudyTime(id, 'conversation', today, study.time,
+    entries => save(current => recordConversationTime(current, entries)), activity)
   const moved = useRef(false)
 
   useLayoutEffect(() => {
@@ -104,7 +102,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
     reflection: 'Save one thing you heard or wanted to say. That will guide the next review.',
   }
 
-  return <div className="conversation-course">
+  return <div className="course-layout conversation-course">
     {screen === 'today' && <section className="lesson-cover course-cover">
       <div><p className="eyebrow">Practical Japanese · Table tennis</p>
         <h1>Today’s Conversation Practice</h1>
@@ -112,16 +110,11 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
       </div>
       <span className="cover-kana" aria-hidden="true">話</span>
     </section>}
-    <section className="course-timer" aria-label="Conversation study timer">
+    <CourseTimer timer={timer} ms={timer.tracked} label="Conversation study timer" active={!!activity}
+      context={study.settings.minutes ? `today · ${study.settings.minutes} min plan` : 'today'}
+      waiting={timer.waiting} error={timer.error} retry={timer.retry}>
       {screen !== 'today' && <button type="button" className="course-link" onClick={() => open('today')}>Back to today</button>}
-      <div><strong className="course-clock">{Math.floor(timer.tracked / minuteMs)}:{String(Math.floor(timer.tracked / 1000) % 60).padStart(2, '0')}</strong>
-        <span className="course-time-label"> today{study.settings.minutes ? ` · ${study.settings.minutes} min plan` : ''}</span>
-        <small className="course-time-status">{timingText}{timer.waiting && !timer.error ? ' · syncing' : ''}</small></div>
-      {activity && (timer.status === 'away'
-        ? <button type="button" onClick={timer.toggleAway}>Stop off-page timer</button>
-        : <button type="button" onClick={timer.togglePause}>{timer.status === 'paused' ? 'Resume timer' : 'Pause timer'}</button>)}
-      {timer.error && <div className="course-time-error" role="status">{timer.error} <button type="button" onClick={timer.retry}>Retry</button></div>}
-    </section>
+    </CourseTimer>
     <section className="panel course-stage" aria-labelledby="course-stage-title">
       <p className="eyebrow">{screen === 'today' ? 'Today’s lesson' : 'Communication practice'}</p>
       {screen === 'today'
@@ -333,7 +326,7 @@ function ClueCard({ clue, busy, feedback, record, advance, audio, preferences, p
   </section>
 }
 
-function PracticePartners({ timer }: { timer: ReturnType<typeof useConversationTiming> }) {
+function PracticePartners({ timer }: { timer: ReturnType<typeof useSyncedStudyTime> }) {
   const [message, setMessage] = useState('')
   async function copy(text: string) {
     try { await navigator.clipboard.writeText(text); setMessage('Copied.') }

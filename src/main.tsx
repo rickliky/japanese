@@ -521,15 +521,13 @@ function App() {
   } else if (festivalOnly || (page === 'festival' && !account.conversationOnly)) {
     content = account.userId && account.workspace
       ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
-          solo={account.festivalName ? { id: account.userId, name: account.festivalName } : undefined}
-          suggestions={[...new Set((account.workspace.profile?.people ?? []).filter(person => person.relationship === 'daughter')
-            .map(person => person.name || person.japaneseName))]}
+          learner={{ id: account.userId, name: account.festivalName || account.workspace.profile?.name || account.workspace.profile?.japaneseName || 'Festival player' }}
           save={update => account.change(workspace => {
             const existing = workspace.festival ?? emptyFestival
             const festival = update(existing)
             return festival === existing ? workspace : { ...workspace, festival }
           })} />
-      : <section className="panel"><h1>Family Festival</h1><p>Sign in above to play. Each player’s progress is saved privately in the signed-in account.</p></section>
+      : <section className="panel"><h1>Family Festival</h1><p>Sign in with your own email to open your trail and sync your progress.</p></section>
   } else if (account.conversationOnly || page === 'conversation-study') {
     const workspace = account.workspace
     content = account.conversationOnly && account.userId && workspace

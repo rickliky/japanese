@@ -8,20 +8,12 @@ const checkpointMs = 15_000
 const awayLimitMs = 10 * minuteMs
 
 type TimerStatus = 'waiting' | 'running' | 'idle' | 'paused' | 'away' | 'different-date'
-type Snapshot = { status: TimerStatus; pendingMs: number }
-const waiting: Snapshot = { status: 'waiting', pendingMs: 0 }
-
-function activityInView() {
-  const readingLine = Math.min(window.innerHeight / 3, 160)
-  for (const section of document.querySelectorAll<HTMLElement>('[data-study-activity]')) {
-    const { top, bottom } = section.getBoundingClientRect()
-    if (top <= readingLine && bottom > readingLine) return section.dataset.studyActivity as Activity
-  }
-  return null
-}
+type Snapshot = { status: TimerStatus; pendingMs: number; inPractice: boolean }
+const waiting: Snapshot = { status: 'waiting', pendingMs: 0, inPractice: false }
+type Selection = Activity | null | (() => Activity | null)
 
 export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
-  creditTime: (time: StudyTime, id: string, date: string) => void, selectedActivity?: Activity | null) {
+  creditTime: (time: StudyTime, id: string, date: string) => void, selectedActivity: Selection) {
   const credit = useRef(creditTime)
   const selection = useRef(selectedActivity)
   useLayoutEffect(() => { credit.current = creditTime })
@@ -71,8 +63,9 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
       const inDate = now >= dayStart && now < dayEnd
       const visible = focused && !document.hidden
       const idle = now - lastInput >= idleMs
-      const next = !inDate || paused || held ? null : awayUntil ? 'speaking' : visible && !idle
-        ? selection.current === undefined ? activityInView() : selection.current : null
+      const selectionNow = selection.current
+      const activity = typeof selectionNow === 'function' ? selectionNow() : selectionNow
+      const next = !inDate || paused || held ? null : awayUntil ? 'speaking' : visible && !idle ? activity : null
       if (checkpoint || next !== active || pendingMs >= checkpointMs) flush()
       active = next
 
@@ -83,8 +76,10 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
         else if (awayUntil && !held) status = 'away'
         else if (active) status = 'running'
         else if (visible && idle && !held) status = 'idle'
-        const snapshot = { status, pendingMs }
-        setSnapshot(previous => previous.status === snapshot.status && previous.pendingMs === snapshot.pendingMs ? previous : snapshot)
+        const inPractice = activity !== null
+        const snapshot = { status, pendingMs, inPractice }
+        setSnapshot(previous => previous.status === status && previous.pendingMs === pendingMs && previous.inPractice === inPractice
+          ? previous : snapshot)
       }
     }
 
@@ -122,7 +117,7 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
     }
     const interact = () => sample(true)
     const engage = () => {
-      if (selection.current !== undefined && !document.hidden) focused = true
+      if (!document.hidden) focused = true
       sample(true)
     }
     const focus = () => { focused = true; sample(true) }

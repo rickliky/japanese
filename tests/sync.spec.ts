@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
+import { emptyFestival, ensureFestivalPlayer, recordFestivalAttempt, startFestivalRound } from '../src/festival-progress.ts'
 import { emptyProfile } from '../src/profile.ts'
 import { addDays, emptyProgress, jstDate } from '../src/progress.ts'
 import type { Workspace } from '../src/sync.ts'
@@ -111,8 +112,8 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
   const timer = page.getByRole('region', { name: 'Study timer' })
   await expect(timer).toContainText('Tracking time on this step.')
   await page.clock.runFor(61_000)
-  await page.getByRole('region', { name: 'Kana and reading' }).getByLabel('Mark this study step done').check()
-  await page.getByText('Kana check', { exact: true }).click()
+  await page.getByRole('button', { name: 'Next: Vocabulary & retrieval' }).click()
+  await page.goto('./#lesson/day-001/check/kana')
   await page.getByRole('button', { name: 'Start randomized kana check' }).click()
   const readings: Record<string, string> = { あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o' }
   for (let index = 0; index < 3; index++) {
@@ -149,7 +150,7 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
     await signIn(desktop)
     await expect(desktop).toHaveURL(/#lesson\/day-001\/check\/kana$/)
     await expect(desktop.getByText('Question 4 / 5')).toBeVisible()
-    await expect(desktop.getByRole('region', { name: 'Study timer' })).toContainText(/Study timer · 1 min/)
+    await expect(desktop.getByRole('region', { name: 'Study timer' }).locator('strong')).toHaveText(/^1:\d\d$/)
     await desktop.getByRole('link', { name: 'Home', exact: true }).click()
     await expect(desktop).toHaveURL(/#home$/)
     await desktop.getByRole('link', { name: 'Continue Day 1', exact: true }).click()
@@ -162,7 +163,8 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
     await desktop.goto('./')
     await expect(desktop.getByText('Question 4 / 5')).toBeVisible()
     await desktop.getByRole('button', { name: readings[glyph!], exact: true }).click()
-    await desktop.getByRole('navigation', { name: 'Lesson shortcuts' }).getByRole('button', { name: 'Save progress' }).click()
+    await desktop.getByRole('navigation', { name: 'Lesson shortcuts' }).getByRole('button', { name: 'Results' }).click()
+    await desktop.getByRole('button', { name: 'Review time or add notes' }).click()
     await expect(desktop.getByText('4 check attempts in this draft')).toBeVisible()
     await desktop.getByText('Adjust recorded time or date (optional)', { exact: true }).click()
     await desktop.getByLabel('Kana & reading').fill('15')
@@ -201,8 +203,15 @@ test('an unfinished kana check and saved study dates follow a signed-in account 
   }
 })
 
-test('festival keeps two private trails and saves one clue at a time', async ({ page, context }) => {
-  await mockAccount()(context)
+test('festival opens the synced learner profile and preserves earlier shared results', async ({ page, context }) => {
+  const earlierId = crypto.randomUUID()
+  const anotherEarlierId = crypto.randomUUID()
+  const prior = ensureFestivalPlayer(ensureFestivalPlayer(emptyFestival, earlierId, 'Earlier Player'), anotherEarlierId, 'Other Earlier Player')
+  const festival = recordFestivalAttempt(startFestivalRound(prior, earlierId, 0, '2026-12-01'), earlierId, 0, {
+    id: crypto.randomUUID(), clueId: 'gate-a', at: '2026-12-01T01:00:00.000Z', help: 'none', plays: 0, slow: false,
+    response: { type: 'choice', option: 0 },
+  })
+  await mockAccount(user, { schemaVersion: 1, progress: emptyProgress, drafts: {}, profile: { ...emptyProfile, name: 'Synced Learner' }, festival })(context)
   await page.goto('./#festival')
   await expect(page.getByRole('heading', { name: 'Family Festival' })).toBeVisible()
   await expect(page.getByLabel('Email address')).toBeVisible()
@@ -210,14 +219,16 @@ test('festival keeps two private trails and saves one clue at a time', async ({ 
   await signIn(page)
   await page.getByRole('link', { name: 'Open Family Festival' }).click()
 
-  await page.getByLabel('Player nickname').fill('Player One')
-  await page.getByRole('button', { name: 'Add player' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome, Synced Learner' })).toBeVisible()
+  await expect(page.getByLabel('Player nickname')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Continue mission' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Start Day 1' }).click()
   const clue = page.locator('.festival-puzzle')
+  await expect(clue).toContainText('Clue 1 of 7')
   await clue.getByRole('button', { name: 'a', exact: true }).click()
   await expect(clue.getByText('You found the clue!', { exact: false })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Play as Player One' }).click()
+  await expect(page.getByRole('heading', { name: 'Synced Learner’s festival trail' })).toBeVisible()
   await page.getByRole('button', { name: 'Continue mission' }).click()
   await expect(clue).toContainText('Clue 2 of 7')
   for (let index = 0; index < 3; index++) {
@@ -227,7 +238,7 @@ test('festival keeps two private trails and saves one clue at a time', async ({ 
 
   const listeningAnswer = clue.getByRole('button', { name: 'Japanese language' })
   await expect(clue.locator('[lang=ja]')).toHaveCount(0)
-  await expect(listeningAnswer).toBeDisabled()
+  await expect(listeningAnswer).toHaveCount(0)
   await clue.getByRole('button', { name: /Listen at natural speed/ }).click()
   await expect(listeningAnswer).toBeEnabled()
   await listeningAnswer.click()
@@ -235,25 +246,21 @@ test('festival keeps two private trails and saves one clue at a time', async ({ 
   await clue.getByRole('button', { name: 'Next clue' }).click()
   await clue.getByRole('button', { name: 'Skip this clue' }).click()
   await clue.getByRole('button', { name: 'Next clue' }).click()
+  await clue.getByText('Help and partner feedback').click()
   await clue.getByLabel('Who heard the answer?').selectOption('partner')
   await clue.getByRole('button', { name: 'I said part of it or needed a little help' }).click()
   await expect(clue.getByRole('button', { name: 'Listen slowly: the example answer' })).toBeVisible()
-  await clue.getByRole('button', { name: 'Collect my stamp' }).click()
+  await clue.getByRole('button', { name: 'See my stamp' }).click()
   await expect(page.getByText('Next mission opens', { exact: false })).toBeVisible()
   await page.getByText('Placement notes for a parent', { exact: true }).click()
   await expect(page.getByText('Partner observed: 2/4', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: 'Switch player' }).click()
-
-  await page.getByLabel('Player nickname').fill('Player Two')
-  await page.getByRole('button', { name: 'Add player' }).click()
-  await expect(page.getByRole('button', { name: 'Start Day 1' })).toBeVisible()
-  await expect(page.getByText('Stamp earned', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Switch player' }).click()
-  await expect(page.locator('article').filter({ hasText: 'Player One' })).toContainText('1 of 3 stamps')
-  await expect(page.locator('article').filter({ hasText: 'Player Two' })).toContainText('0 of 3 stamps')
+  await expect(page.getByRole('button', { name: 'Switch player' })).toHaveCount(0)
+  await page.getByText('Earlier Festival results on this account', { exact: true }).click()
+  await page.getByText('Earlier Player', { exact: true }).click()
+  await expect(page.getByText('Day 1 · 2026-12-01 JST', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page.getByText('Player One', { exact: false })).toHaveCount(0)
-  await expect(page.getByText('Player Two', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('Earlier Player', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('Synced Learner', { exact: false })).toHaveCount(0)
 })
 
 test('festival-only accounts open a single private trail and can resume on another device', async ({ page, context, browser, baseURL }) => {
@@ -264,6 +271,7 @@ test('festival-only accounts open a single private trail and can resume on anoth
     user_metadata: { study_access: 'full' },
   })
   await account(context)
+  await page.clock.install()
   await page.goto('./')
   await signIn(page, email)
   await expect(page).toHaveURL(/#festival$/)
@@ -274,8 +282,18 @@ test('festival-only accounts open a single private trail and can resume on anoth
   await page.getByRole('button', { name: 'Start Day 1' }).click()
   const clue = page.locator('.festival-puzzle')
   await expect(clue).toContainText('Clue 1 of 7')
+  const timer = page.getByRole('region', { name: 'Festival study timer' })
+  await expect(timer).toContainText('Tracking')
+  await page.clock.runFor(17_000)
+  await expect(timer.locator('strong')).toHaveText(/^0:(1[6-9]|2\d)$/)
   await clue.getByRole('button', { name: 'a', exact: true }).click()
   await expect(clue.getByText('You found the clue!', { exact: false })).toBeVisible()
+  await timer.getByRole('button', { name: 'Back to trail' }).click()
+  const savedTime = await timer.locator('strong').innerText()
+  await expect(timer).toContainText('Starts during practice')
+  await page.clock.runFor(30_000)
+  await expect(timer.locator('strong')).toHaveText(savedTime)
+  await expect(timer).not.toContainText('syncing')
   await page.goto('./#lesson/day-001/study')
   await expect(page).toHaveURL(/#festival$/)
   await expect(page.getByRole('heading', { name: 'Introducing yourself' })).toHaveCount(0)
@@ -288,6 +306,7 @@ test('festival-only accounts open a single private trail and can resume on anoth
     await phone.goto('./')
     await signIn(phone, email)
     await expect(phone).toHaveURL(/#festival$/)
+    await expect(phone.getByRole('region', { name: 'Festival study timer' }).locator('strong')).toHaveText(savedTime)
     await phone.getByRole('button', { name: 'Continue mission' }).click()
     await expect(phone.locator('.festival-puzzle')).toContainText('Clue 2 of 7')
   } finally {
