@@ -228,6 +228,9 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .conversation-course { --accent: #355a76; --dark: #1d3c54; --tint: #e9f1f6; }
 .conversation-course .course-cover { background: linear-gradient(120deg, #193448, #345f74); }
 .conversation-course .course-cover :is(.eyebrow, .cover-kana) { color: #bdd9df; }
+.maths-course { --accent: #574398; --dark: #392767; --tint: #eee9fa; }
+.maths-course .course-cover { background: linear-gradient(120deg, #30235a, #59458c); }
+.maths-course .course-cover :is(.eyebrow, .cover-kana) { color: #e3d6fb; }
 .course-cover { min-height: 0; padding: clamp(1.2rem, 4vw, 2.2rem); }
 .course-cover .cover-kana { width: clamp(4rem, 12vw, 6rem); font-size: clamp(2.2rem, 6vw, 3.5rem); }
 .cover-link { color: #fffdf8; border-color: transparent; background: transparent; text-decoration: underline; text-underline-offset: .2em; }
@@ -241,7 +244,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .course-time-status { display: block; }
 .course-time-error { flex-basis: 100%; color: #8b2e22; }
 .course-timer .lesson-shortcuts { display: flex; flex-wrap: wrap; margin: 0; }
-.course-stage :is(h1, h2), .course-feedback, .lesson-course .study-activity, .festival-puzzle { scroll-margin-top: 6.5rem; }
+.course-stage :is(h1, h2, h3), .course-feedback, .lesson-course .study-activity, .festival-puzzle { scroll-margin-top: 6.5rem; }
 .course-stage h1 { margin-top: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); letter-spacing: -.025em; }
 .course-stage .eyebrow, .course-question .eyebrow { margin-bottom: .38rem; }
 .course-lead { max-width: 62ch; color: var(--soft); }
@@ -264,6 +267,23 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .course-feedback p:last-child { margin-bottom: 0; }
 .course-phrases .phrase { border: 1px solid #d6e0e7; background: #f5f9fb; }
 
+.maths-story { padding: .8rem 1rem; border-inline-start: 4px solid var(--accent); border-radius: .35rem; background: var(--tint); }
+.maths-missions { display: grid; gap: .45rem; list-style: none; padding: 0; }
+.maths-missions li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem;
+  padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .55rem;
+}
+.maths-missions li[aria-current] { background: var(--tint); border-color: #b2a0d5; }
+.maths-missions small { display: block; }
+.maths-map { margin-block: .75rem; }
+.maths-map dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .4rem; margin: .4rem 0; }
+.maths-map dl div { padding: .4rem .55rem; border: 1px solid #c6badf; border-radius: .4rem; background: #faf7ff; }
+.maths-map dt { color: var(--soft); font-size: .85rem; }
+.maths-map dd { margin: 0; font-weight: 750; }
+.maths-number { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.maths-number label { width: min(13rem, 100%); }
+.maths-number input { margin-bottom: 0; }
+
 @media (max-width: 680px) {
   .guide-grid, .activity-plan, .assessment-list, .study-focus dl { grid-template-columns: 1fr; }
 }
@@ -271,11 +291,12 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   .course-time-label, .course-time-status { font-size: .75rem; }
   .course-timer { padding-inline: .5rem; }
   .course-timer button { font-size: .82rem; padding-inline: .35rem; }
-  .course-stage :is(h1, h2), .course-feedback, .lesson-course .study-activity, .festival-puzzle { scroll-margin-top: 7.5rem; }
+  .course-stage :is(h1, h2, h3), .course-feedback, .lesson-course .study-activity, .festival-puzzle { scroll-margin-top: 7.5rem; }
   .course-primary { width: 100%; }
   .site-header .muted { font-size: .82rem; }
-  .site-nav { display: grid; grid-template-columns: repeat(4, auto); gap: 0; }
-  .site-nav a { justify-content: center; padding-inline: .15rem; font-size: .8rem; }
+  .site-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+  .site-nav a { justify-content: center; padding-inline: .15rem; font-size: .75rem; overflow-wrap: anywhere; }
+  .practice-nav { display: flex; gap: .65rem; }
   .hero { grid-template-columns: 1fr; }
   .hero-kana { display: none; }
   .lesson-cover { grid-template-columns: minmax(0, 1fr); min-height: auto; padding: 1.15rem; }

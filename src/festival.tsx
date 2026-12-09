@@ -52,8 +52,7 @@ function PlayerTrail({ player, today, save, audio, children }: {
   const clue = clueId ? festivalClues.get(clueId) : undefined
   const inMission = playing && !!last && !!clue
   const timer = useSyncedStudyTime(player.id, 'festival', today, player.time ?? [],
-    entries => save(current => recordFestivalTime(current, player.id, entries)),
-    inMission ? (clue.skill === 'reading' ? 'kana' : clue.skill) : null)
+    entries => save(current => recordFestivalTime(current, player.id, entries)), inMission)
 
   useEffect(() => {
     if (!inMission && returned.current) {

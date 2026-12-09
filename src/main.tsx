@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { blocks, checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
-import { AccountPanel, useAccountSync } from './account.tsx'
+import { AccountPanel, consumeMathsSignIn, useAccountSync } from './account.tsx'
 import { emptyConversation } from './conversation-progress.ts'
 import { ConversationStudyView } from './conversation-study.tsx'
 import { draftKey, migrationDrafts } from './draft.ts'
@@ -13,16 +13,18 @@ import { defaultPreferences, Japanese, PronunciationButton, type Preferences, us
 import { ProfileForm } from './learner-profile.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, lessonSection, LessonView, studyPlanLink } from './lesson.tsx'
+import { emptyMaths } from './maths-progress.ts'
+import { MathsPreview, MathsStudy } from './maths-study.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import { emptyProfile, type LearnerProfile } from './profile.ts'
-import { changeDraft, finishDraft, migrateWorkspace, type Workspace } from './sync.ts'
+import { changeDraft, finishDraft, migrateWorkspace, supabase, type Workspace } from './sync.ts'
 import type { DraftConnection } from './use-draft.ts'
 import './style.css'
 
 const navigation = [
   ['home', 'Home'], ['lessons', 'Lessons'], ['kana', 'Kana'], ['vocabulary', 'Vocabulary'],
-  ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'],
+  ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'], ['maths', 'Maths'],
 ] as const
 type State = ReturnType<typeof deriveState>
 type Audio = ReturnType<typeof useJapaneseAudio>
@@ -430,6 +432,7 @@ function App() {
   const festivalOnly = account.festivalName !== null
   const privatePath = festivalOnly ? 'festival' : account.conversationOnly ? 'conversation-study' : null
   const openingPortal = useRef(!window.location.hash)
+  const emailCallback = useRef(new URLSearchParams(window.location.search).has('code'))
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
   const [today, setToday] = useState(() => jstDate())
@@ -481,14 +484,22 @@ function App() {
 
   const resumeHref = resume?.href
   useEffect(() => {
-    if (privatePath || !openingPortal.current || !account.workspace) return
+    if (account.userId && emailCallback.current) {
+      emailCallback.current = false
+      if (consumeMathsSignIn()) {
+        openingPortal.current = false
+        if (hash !== 'maths') window.location.replace('#maths')
+        return
+      }
+    }
+    if (privatePath) {
+      if (hash !== privatePath && hash !== 'maths') window.location.replace(`#${privatePath}`)
+      return
+    }
+    if (!openingPortal.current || !account.workspace) return
     openingPortal.current = false
     if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
-  }, [account.workspace, resumeHref, privatePath])
-
-  useEffect(() => {
-    if (privatePath && hash !== privatePath) window.location.replace(`#${privatePath}`)
-  }, [privatePath, hash])
+  }, [account.workspace, account.userId, resumeHref, privatePath, hash])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -518,6 +529,15 @@ function App() {
     content = null
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
+  } else if (page === 'maths') {
+    content = account.userId && account.workspace
+      ? <MathsStudy key={account.userId} id={account.userId} today={today} progress={account.workspace.maths ?? emptyMaths}
+          save={update => account.change(workspace => {
+            const current = workspace.maths ?? emptyMaths
+            const maths = update(current)
+            return maths === current ? workspace : { ...workspace, maths }
+          })} />
+      : <MathsPreview canSignIn={!!supabase} />
   } else if (festivalOnly || (page === 'festival' && !account.conversationOnly)) {
     content = account.userId && account.workspace
       ? <FamilyFestival key={account.userId} today={today} audio={audio} progress={account.workspace.festival ?? emptyFestival}
@@ -593,19 +613,23 @@ function App() {
           ? 'Family Festival' : account.conversationOnly ? 'Conversation Practice' : 'Nihongo Study'}</a>
         <span className="muted">{today} JST</span>
       </div>
-      {!privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
-        aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
+    {!privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+      aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
+    {privatePath && <nav className="site-nav practice-nav" aria-label="Practice areas">
+      <a href={`#${privatePath}`} aria-current={page === privatePath ? 'page' : undefined}>{festivalOnly ? 'Festival' : 'Conversation Practice'}</a>
+      <a href="#maths" aria-current={page === 'maths' ? 'page' : undefined}>Maths</a>
+    </nav>}
     </header>
     <main id="main" tabIndex={-1}>
-      <AccountPanel account={account} practiceSignIn={page === 'festival' ? 'Festival' : page === 'conversation-study' ? 'Conversation Practice' : undefined} />
-      {!festivalOnly && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
+      <AccountPanel account={account} practiceSignIn={page === 'maths' ? 'Maths' : page === 'festival' ? 'Festival' : page === 'conversation-study' ? 'Conversation Practice' : undefined} />
+      {!festivalOnly && page !== 'maths' && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
       }} />}
       {error && <p role="alert" className="error">{error}</p>}
       {content}
     </main>
-    <footer>Japanese study portal · {account.userId ? 'Signed-in progress syncs to your private study account.' : 'Signed-out practice stays in this browser.'}
+    <footer>Study portal · {account.userId ? 'Signed-in progress syncs to your private study account.' : 'Sign in to sync your progress across devices.'}
       {' '}· <a href="https://voicevox.hiroshiba.jp/nemo/term/">Audio: VOICEVOX Nemo</a></footer>
   </>
 }

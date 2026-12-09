@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Activity } from '../content/curriculum.ts'
 import { sumStudyTime, validStudyTimeEntry, type StudyTimeEntry } from './draft.ts'
 import { useStudyTimer } from './use-study-timer.ts'
 
@@ -17,8 +16,8 @@ function restoreTiming(prefix: string) {
   return entries
 }
 
-export function useSyncedStudyTime(id: string, scope: 'conversation' | 'festival', today: string, saved: StudyTimeEntry[],
-  save: (entries: StudyTimeEntry[]) => Promise<unknown>, activity: Activity | null) {
+export function useSyncedStudyTime(id: string, scope: 'conversation' | 'festival' | 'maths', today: string, saved: StudyTimeEntry[],
+  save: (entries: StudyTimeEntry[]) => Promise<unknown>, active: boolean) {
   const prefix = `nihongo-${scope}-time:${id}:`
   const [pending, setPending] = useState(() => restoreTiming(prefix))
   const [error, setError] = useState('')
@@ -59,7 +58,7 @@ export function useSyncedStudyTime(id: string, scope: 'conversation' | 'festival
     queue.current = [...queue.current, entry]
     setPending(queue.current)
     void flush()
-  }, activity)
+  }, active ? 'vocabulary' : null) // These tracks store elapsed time, without skill breakdowns.
   const synced = new Set(saved.map(entry => entry.id))
   const waiting = pending.filter(entry => !synced.has(entry.id))
   const tracked = saved.reduce((total, entry) => total + (entry.date === today ? entry.ms : 0), timer.pendingMs)

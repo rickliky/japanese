@@ -106,6 +106,15 @@ export function useAccountSync() {
 
 type Account = ReturnType<typeof useAccountSync>
 const emailCodeEnabled = import.meta.env.NIHONGO_PUBLIC_EMAIL_CODE_ENABLED === 'true'
+const mathsSignIn = 'nihongo-maths-sign-in'
+
+export function consumeMathsSignIn() {
+  try {
+    const expires = Number(localStorage.getItem(mathsSignIn))
+    localStorage.removeItem(mathsSignIn)
+    return expires > Date.now()
+  } catch { return false }
+}
 
 function copiedSignInLink(value: string, redirectTo: string) {
   const message = 'Copy the link directly from the newest sign-in email and paste it here without opening it first.'
@@ -121,7 +130,7 @@ function copiedSignInLink(value: string, redirectTo: string) {
   return link.href
 }
 
-export function AccountPanel({ account, practiceSignIn }: { account: Account; practiceSignIn?: 'Festival' | 'Conversation Practice' }) {
+export function AccountPanel({ account, practiceSignIn }: { account: Account; practiceSignIn?: 'Festival' | 'Conversation Practice' | 'Maths' }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [method, setMethod] = useState<'link' | 'code' | null>(null)
@@ -137,6 +146,7 @@ export function AccountPanel({ account, practiceSignIn }: { account: Account; pr
   const redirectTo = `${window.location.origin}${window.location.pathname}`
 
   function backToEmail() {
+    consumeMathsSignIn()
     setSent(false)
     setMethod(null)
     setSignInValue('')
@@ -157,6 +167,11 @@ export function AccountPanel({ account, practiceSignIn }: { account: Account; pr
         if (error) throw error
         setSignInValue('')
       } else {
+        consumeMathsSignIn()
+        if (practiceSignIn === 'Maths') {
+          try { localStorage.setItem(mathsSignIn, String(Date.now() + 60 * 60_000)) }
+          catch { /* The learner can still open Maths after signing in. */ }
+        }
         const { error } = await client.auth.signInWithOtp({
           email: email.trim(),
           options: { shouldCreateUser: false, emailRedirectTo: redirectTo },

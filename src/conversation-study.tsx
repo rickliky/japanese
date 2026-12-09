@@ -18,8 +18,7 @@ const focusLabels: Record<ConversationFocus, string> = {
   clarification: 'Ask for repetition or check the important detail back.',
 }
 const speakingLabels = ['Tried but could not reply yet', 'Needed the model', 'Partly answered or needed a hint', 'Answered without a model', 'Adapted independently']
-const studyActivities = { checkIn: 'listening', coach: 'speaking', review: 'vocabulary', kana: 'kana', fieldNotes: 'speaking' } as const
-type Screen = 'today' | 'reflection' | keyof typeof studyActivities
+type Screen = 'today' | 'reflection' | 'checkIn' | 'coach' | 'review' | 'kana' | 'fieldNotes'
 type Review = NonNullable<ReturnType<typeof latestConversationReview>>
 
 function attemptedCount(clues: ConversationClue[], study: ConversationStudy) {
@@ -49,9 +48,9 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
     review: 'Start today’s review',
     fieldNotes: 'Open coach phrase card',
   }[next]
-  const activity = screen === 'today' || screen === 'reflection' ? null : studyActivities[screen]
+  const practising = screen !== 'today' && screen !== 'reflection'
   const timer = useSyncedStudyTime(id, 'conversation', today, study.time,
-    entries => save(current => recordConversationTime(current, entries)), activity)
+    entries => save(current => recordConversationTime(current, entries)), practising)
   const moved = useRef(false)
 
   useLayoutEffect(() => {
@@ -110,7 +109,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
       </div>
       <span className="cover-kana" aria-hidden="true">話</span>
     </section>}
-    <CourseTimer timer={timer} ms={timer.tracked} label="Conversation study timer" active={!!activity}
+    <CourseTimer timer={timer} ms={timer.tracked} label="Conversation study timer" active={practising}
       context={study.settings.minutes ? `today · ${study.settings.minutes} min plan` : 'today'}
       waiting={timer.waiting} error={timer.error} retry={timer.retry}>
       {screen !== 'today' && <button type="button" className="course-link" onClick={() => open('today')}>Back to today</button>}

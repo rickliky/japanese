@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { validateConversation, type ConversationStudy } from './conversation-progress.ts'
 import { validateDraft, type StudyDraft } from './draft.ts'
 import { validateFestival, type FestivalProgress } from './festival-progress.ts'
+import { validateMaths, type MathsProgress } from './maths-progress.ts'
 import { validateProfile, type LearnerProfile } from './profile.ts'
 import { currentRecords, emptyProgress, mergeProgress, validateProgress, type Progress, type Session } from './progress.ts'
 import { accountStorage } from './storage.ts'
@@ -10,7 +11,7 @@ import { accountStorage } from './storage.ts'
 export type SyncedDraft = { stamp: string; updatedAt: string; draft: StudyDraft }
 export type Workspace = {
   schemaVersion: 1; progress: Progress; drafts: Record<string, SyncedDraft>
-  profile?: LearnerProfile; festival?: FestivalProgress; conversationStudy?: ConversationStudy
+  profile?: LearnerProfile; festival?: FestivalProgress; conversationStudy?: ConversationStudy; maths?: MathsProgress
 }
 type WorkspaceRow = { revision: number; workspace: Workspace }
 
@@ -40,6 +41,7 @@ export function readWorkspace(value: unknown): Workspace {
   }
   if (workspace.festival !== undefined) validateFestival(workspace.festival)
   if (workspace.conversationStudy !== undefined) validateConversation(workspace.conversationStudy)
+  if (workspace.maths !== undefined) validateMaths(workspace.maths)
   return workspace.profile === undefined ? workspace : { ...workspace, profile: validateProfile(workspace.profile) }
 }
 
