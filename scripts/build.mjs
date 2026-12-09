@@ -1,17 +1,20 @@
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { build } from 'vite'
+import { readNewsEdition } from '../src/news-data.ts'
 
 // Only these site inputs are copied; build-time imports cannot reach workspace data
 // through a sibling directory as an accident of Vite's default project root.
 const publishable = [
   'index.html',
-  'content/conversation.ts', 'content/curriculum.ts', 'content/festival.ts', 'content/kana.ts', 'content/lessons.ts', 'content/maths.ts', 'content/study-audio.json',
+  'content/conversation.ts', 'content/curriculum.ts', 'content/festival.ts', 'content/kana.ts', 'content/lessons.ts', 'content/maths.ts', 'content/news-first-edition.json', 'content/study-audio.json',
   'schemas/progress-v1.json',
   'src/account.tsx', 'src/checks.tsx', 'src/conversation-progress.ts', 'src/conversation-study.tsx', 'src/draft.ts', 'src/festival-progress.ts', 'src/festival.tsx', 'src/japanese.tsx', 'src/learner-profile.tsx', 'src/learning.ts', 'src/lesson.tsx',
   'src/course-timer.tsx', 'src/dashboard.tsx', 'src/main.tsx', 'src/maths-equations.ts', 'src/maths-progress.ts', 'src/maths-study.tsx', 'src/profile.ts', 'src/progress.ts', 'src/storage.ts', 'src/study-focus.tsx', 'src/sync.ts', 'src/use-draft.ts', 'src/use-study-timer.ts', 'src/use-synced-study-time.ts', 'src/style.css',
+  'src/news.tsx', 'src/news-data.ts',
 ]
 const root = resolve(import.meta.dirname, '..')
+readNewsEdition(JSON.parse(await readFile(join(root, 'content', 'news-first-edition.json'), 'utf8')))
 const audioPattern = /^clip-[0-9a-f]{16}\.mp3$/
 const clips = JSON.parse(await readFile(join(root, 'content', 'study-audio.json'), 'utf8'))
 const audioFiles = [...new Set(Object.values(clips).flatMap(clip => {

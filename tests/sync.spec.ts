@@ -1,6 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { emptyFestival, ensureFestivalPlayer, recordFestivalAttempt, startFestivalRound } from '../src/festival-progress.ts'
+import { readNewsEdition } from '../src/news-data.ts'
 import { emptyProfile } from '../src/profile.ts'
 import { addDays, emptyProgress, jstDate } from '../src/progress.ts'
 import type { Workspace } from '../src/sync.ts'
@@ -571,6 +573,71 @@ test('maths learners can write an equation and save the article’s writing chal
   await page.getByRole('button', { name: 'Open the story-writing workshop' }).click()
   await prompt.selectOption('sale-price')
   await expect(page.getByRole('textbox', { name: 'Story 1', exact: true })).toHaveValue(story)
+})
+
+test('reading a news article syncs to the reader without marking it read for another learner', async ({ page, browser, context, baseURL }) => {
+  const firstAccount = mockAccount({
+    ...user, app_metadata: { study_access: 'festival', festival_name: 'First Reader' },
+  })
+  const preview = readNewsEdition(JSON.parse(await readFile(new URL('../content/news-first-edition.json', import.meta.url), 'utf8')))
+  const edition = { ...preview, date: addDays(preview.date, -1) }
+  const story = edition.stories[0]
+  const route = `#news/${edition.date}/${story.id}`
+  async function mockEditions(target: BrowserContext) {
+    await target.route('https://thumb.wikimedia.org/**', request => request.abort())
+    await target.route('https://nihongo-auth.test/rest/v1/news_editions?**', request => {
+      const list = new URL(request.request().url()).searchParams.get('select') === 'edition_date'
+      return request.fulfill({
+        json: list ? [{ edition_date: edition.date }] : [{ edition }],
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    })
+  }
+  await firstAccount(context)
+  await mockEditions(context)
+  await page.clock.install()
+  await page.goto('./#news')
+  await signIn(page)
+  await page.getByLabel('Recent editions').selectOption(edition.date)
+  await expect(page.locator('.news-grid li')).toHaveCount(10)
+  await expect(page.getByText('0 of 10 read')).toBeVisible()
+  await page.getByRole('link', { name: story.title, exact: true }).click()
+  await expect(page.getByRole('heading', { name: story.title, exact: true })).toBeVisible()
+  const workspaceEndpoint = /\/rest\/v1\/study_workspaces(?:\?|$)/
+  await page.route(workspaceEndpoint, request => ['PATCH', 'POST'].includes(request.request().method())
+    ? request.fulfill({ status: 503, json: { message: 'Test sync unavailable' }, headers: { 'access-control-allow-origin': '*' } })
+    : request.fallback())
+  await page.locator('.news-reading-end').scrollIntoViewIfNeeded()
+  await expect(page.getByText('Read · saved to your account')).toHaveCount(0)
+  await page.clock.runFor(30_000)
+  await expect(page.getByText('Read · waiting to sync')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry sync' })).toBeVisible()
+  await page.unroute(workspaceEndpoint)
+  await page.reload()
+  await expect(page.getByText('Read · saved to your account')).toBeVisible()
+  await page.getByRole('link', { name: 'Back to this edition' }).click()
+  await expect(page.getByText('1 of 10 read')).toBeVisible()
+
+  const second = await browser.newContext({ baseURL })
+  try {
+    await firstAccount(second)
+    await mockEditions(second)
+    const anotherDevice = await second.newPage()
+    await anotherDevice.goto(`./${route}`)
+    await signIn(anotherDevice)
+    await expect(anotherDevice.getByText('Read · saved to your account')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    const otherEmail = 'second-reader@example.test'
+    await context.unroute('https://nihongo-auth.test/**')
+    await mockAccount({ ...user, id: '80176dfb-9428-45e9-b162-f392d2d55587', email: otherEmail,
+      app_metadata: { study_access: 'festival', festival_name: 'Second Reader' } })(context)
+    await mockEditions(context)
+    await signIn(page, otherEmail)
+    await expect(page.getByText('0 of 10 read')).toBeVisible()
+  } finally {
+    await second.close()
+  }
 })
 
 test('a signed-in learner can change a password and sign in without an email', async ({ page, context }) => {

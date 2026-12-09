@@ -1,6 +1,6 @@
 # 231-0823 Dashboard
 
-A family dashboard for **Nihongo** and **Maths**. Nihongo opens the lesson course, Family Festival or Conversation Practice according to the signed-in account. Maths lists practice topics, starting with **Linear Equation (Criterion B)**: how to set up algebraic equations to match word problems. Both subjects keep private progress under the existing account. There is space for future sections such as News.
+A family dashboard for **Nihongo**, **Maths**, and **News**. Nihongo opens the lesson course, Family Festival or Conversation Practice according to the signed-in account. Maths lists practice topics, starting with **Linear Equation (Criterion B)**: how to set up algebraic equations to match word problems. News presents ten short world stories in each dated edition, with sources, key words and a discussion question. Signed-in progress is private to each account.
 
 The Nihongo lesson course includes three 60-minute lessons, a 12-week roadmap, and Japanese-only practice sheets for conversation partners. Day 1 covers names and origin, Day 2 covers where you live and work, and Day 3 covers family and personal information. The initial state has no start date, study records or assessed skills.
 
@@ -50,6 +50,23 @@ Check `current-state.json` and the relevant raw sessions before adapting the nex
 - The default schedule is 1, 3, 6, 13, 29 and 59 days from introduction when reviews land on time. Independent review on or after a due date advances the next interval; an unsuccessful or assisted retrieval brings it back the next day. Same-day attempts cannot advance more than one interval. A passing review is evidence about that item, not a proficiency score. Vocabulary and grammar mastery require independent application on distinct dates and delayed evidence of transfer.
 
 ## Verify and publish
+
+### Daily News editions
+
+The first edition is bundled at `content/news-first-edition.json`. Later editions use the same format and are published separately from Pages: apply `supabase/migrations/20261210100000_news_editions.sql` to enable the feed, then validate and publish from an authorised environment. The feed contains editorial content only. Reading completion is inferred from visible time on the article and reaching its end, then synced to the reader's existing private workspace. It does not measure comprehension.
+
+```sh
+node scripts/news.ts validate /path/to/edition.json
+node scripts/news.ts publish /path/to/edition.json
+```
+
+The publish command uses server-side `NEWS_SUPABASE_PROJECT` and `NEWS_SUPABASE_SERVICE_KEY` environment variables. Never put them in Pages variables or a browser bundle. It inserts one edition per JST date and treats an identical retry as already published. For an update to the same topic in a later edition, write about the new development. Keep each published story ID stable so saved progress continues to point to it.
+
+Rank ten distinct developments by significance and usefulness to student readers. Prefer reporting and announcements from the last 24 hours; when using recent context, give its actual date. Mix countries and fields. Write the main article in clear English for younger readers, and add optional **Go deeper** context and a question that asks older readers to compare evidence, consider a trade-off or spot an unanswered question. Keep the main article complete on its own. For scheduled drafts, use the audience preferences in the ignored `private/news-editorial.md`, if available. Do not copy private learner information into any edition.
+
+Write original summaries, explain terms, distinguish planned events from confirmed outcomes, and link to specific credible sources. For photos, use a verified open licence or public-domain source and credit the creator. Label file photos or illustrations and leave the image out if there is no suitable one.
+
+### Portal checks
 
 ```sh
 npm test

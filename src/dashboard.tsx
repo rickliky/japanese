@@ -58,12 +58,16 @@ export function Dashboard({ track, resume, name }: {
           <p>Browse topics, try worked examples, and pick up your saved practice.</p>
           <div className="actions"><a className="button primary" href="#maths">Open Maths</a></div>
         </article>
+        <article className="dashboard-card dashboard-card-news" aria-labelledby="news-card-title">
+          <div className="dashboard-card-heading">
+            <span className="dashboard-card-icon" aria-hidden="true">◎</span>
+            <div><h3 id="news-card-title">News</h3><p>Daily world briefing</p></div>
+          </div>
+          <p>Explore ten stories from around the world, with context, photos and sources.</p>
+          <div className="actions"><a className="button primary" href="#news">Open News</a></div>
+        </article>
       </div>
     </section>
 
-    <section className="dashboard-planned" aria-labelledby="dashboard-news-title">
-      <div><p className="eyebrow">Planned</p><h2 id="dashboard-news-title">News</h2></div>
-      <p>A future section for headlines and updates.</p>
-    </section>
   </div>
 }

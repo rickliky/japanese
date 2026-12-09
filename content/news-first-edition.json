@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "date": "2026-12-10",
+  "stories": [
+    {
+      "id": "bepicolombo-mercury",
+      "category": "Science",
+      "title": "Two spacecraft prepare to go their separate ways at Mercury",
+      "brief": "A joint European and Japanese mission is preparing to put two spacecraft to work around the planet closest to the Sun.",
+      "paragraphs": [
+        "Two spacecraft travelled together for about eight years on a mission called BepiColombo. They are now circling Mercury. Europe's space agency plans to separate them overnight on 9–10 December. In Japan, the split is due on 10 December.",
+        "One spacecraft will study Mercury's surface. Japan's spacecraft, called Mio, will study the magnetic field around the planet. Engineers will check where both spacecraft are and whether they still work before saying the split was a success."
+      ],
+      "why": "Two spacecraft can watch the same planet from different places at the same time. That gives scientists a view they could not get from one spacecraft alone.",
+      "words": [{ "term": "Orbiter", "meaning": "A spacecraft designed to travel around a planet or other object." }],
+      "question": "What will Japan's spacecraft study that the other one will not focus on?",
+      "deeper": {
+        "context": "A signal from Mio would tell engineers it has started communicating on its own. It would not, by itself, show that both spacecraft are on the right paths. The space agencies plan to check data from both before reporting the outcome.",
+        "question": "What would you need to see in an update to change your headline from 'plans to separate' to 'separated successfully'?"
+      },
+      "sources": [
+        { "label": "European Space Agency: separation plan and checks", "url": "https://www.esa.int/articles/about-us/directorates/science/bepicolombo/bepicolombo-orbiters-to-separate-on-9-10-december" },
+        { "label": "JAXA: the mission reaches Mercury", "url": "https://www.isas.jaxa.jp/en/topics/004702.html" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Mercury_Globe-MESSENGER_mosaic_centered_at_0degN-0degE.jpg/960px-Mercury_Globe-MESSENGER_mosaic_centered_at_0degN-0degE.jpg",
+        "alt": "Mercury's round, rocky surface covered in craters",
+        "caption": "A mosaic of Mercury made from images taken by NASA's earlier MESSENGER mission.",
+        "credit": "NASA / Johns Hopkins Applied Physics Laboratory",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Mercury_Globe-MESSENGER_mosaic_centered_at_0degN-0degE.jpg"
+      }
+    },
+    {
+      "id": "right-to-education",
+      "category": "World",
+      "title": "Human Rights Day puts the right to education in focus",
+      "brief": "A roundtable in Paris on 10 December will look at what it takes to keep education within reach, even when life is disrupted.",
+      "paragraphs": [
+        "On 10 December 1948, the United Nations agreed on a list of rights that everyone should have. On this Human Rights Day, UNESCO is holding a meeting in Paris about one of those rights: education.",
+        "Students and government representatives will discuss what happens when a school closes during an emergency or a family has to move. They will also discuss how schools can recognise courses a student already finished in another country."
+      ],
+      "why": "A school system can be open in principle but difficult to enter in practice. The meeting asks what schools and governments can do about barriers that rules on paper do not solve.",
+      "words": [{ "term": "Qualification", "meaning": "A certificate, degree or other official record that shows what someone has studied or can do." }],
+      "question": "What could a school do to help a new student whose records were lost during a move?",
+      "deeper": {
+        "context": "The event page is a programme: it tells you what people plan to discuss. It cannot tell you whether a school or government later agreed to change a rule, or whether that change helped students.",
+        "question": "What two pieces of evidence would you look for a year later to judge whether schools had become easier to enter?"
+      },
+      "sources": [
+        { "label": "United Nations: Human Rights Day", "url": "https://www.un.org/en/observances/human-rights-day" },
+        { "label": "UNESCO: right to education roundtable programme", "url": "https://indico.un.org/event/1023788" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Paris_-_UNESCO_%2829775501630%29.jpg/960px-Paris_-_UNESCO_%2829775501630%29.jpg",
+        "alt": "The UNESCO headquarters complex in Paris",
+        "caption": "File photo of UNESCO's headquarters in Paris, where the roundtable is scheduled.",
+        "credit": "Fred Romero",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Paris_-_UNESCO_(29775501630).jpg"
+      }
+    },
+    {
+      "id": "hong-kong-wtt-finals",
+      "category": "Sport",
+      "title": "Miwa Harimoto comes back to win at the Hong Kong finals",
+      "brief": "Japan's Miwa Harimoto won a close first match as the World Table Tennis Finals got underway in Hong Kong.",
+      "paragraphs": [
+        "At Kai Tak Arena on 9 December, Miwa Harimoto beat fellow Japanese player Satsuki Odo 4–3 in games. Odo led three games to one, but Harimoto won the last three games to move into the quarter-finals.",
+        "The tournament runs until 13 December. It also has a mixed doubles event. Hong Kong's Wong Chun Ting and Doo Hoi Kem were drawn against India's Manush Shah and Diya Chitale in the quarter-finals."
+      ],
+      "why": "In this knockout competition, losing one match means leaving the draw. Harimoto was one game away from going out, but she still had a path to win.",
+      "words": [
+        { "term": "Best of seven", "meaning": "The first player to win four games wins the match." },
+        { "term": "Draw", "meaning": "The tournament chart showing who plays whom." }
+      ],
+      "question": "Odo led 3–1. How many more games did Harimoto have to win to take the match?",
+      "deeper": {
+        "context": "Harimoto won the final three games 11–5, 11–9 and 11–4. The score shows when the match turned. It does not tell you what changed in her play.",
+        "question": "If you watch a few points before and after the comeback started, what would you compare: serve placement, receive, or who attacked first?"
+      },
+      "sources": [
+        { "label": "World Table Tennis: official draw and match scores", "url": "https://www.worldtabletennis.com/eventInfo?eventId=3255&selectedTab=Draws" },
+        { "label": "Eleven Table Tennis: schedule and mixed doubles draw", "url": "https://eleventabletennis.com/news/wtt-finals-hong-kong-2026-draw-wang-manyu-hayata-harimoto-lin-wang-chuqin-lebrun" }
+      ],
+      "image": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Harimoto_Miwa_2023.png",
+        "alt": "Japanese table tennis player Miwa Harimoto",
+        "caption": "Archive photo of Miwa Harimoto from 2023. It does not show the Hong Kong match.",
+        "credit": "China News Service",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Harimoto_Miwa_2023.png"
+      }
+    },
+    {
+      "id": "arctic-report-card",
+      "category": "Environment",
+      "title": "The Arctic tundra looked greener than ever in the satellite record",
+      "brief": "The 2026 Arctic Report Card shows how plants, sea ice and Arctic waters are changing in different ways.",
+      "paragraphs": [
+        "Scientists released the Arctic Report Card on 8 December at a meeting in San Francisco. Satellite measurements found the Arctic tundra at its greenest since that record began. The report also found that the Greenland Ice Sheet lost mass for the 30th year in a row.",
+        "A greening satellite image does not mean every change is good. The report describes more large fire years in Arctic regions and changes to the chemistry of Arctic waters. In parts of the Arctic Ocean, more acidic water can make it harder for some marine animals to build and maintain shells."
+      ],
+      "why": "A single colour on a satellite image cannot tell the whole story. Scientists use several measures to see how changes affect people, wildlife and ecosystems.",
+      "words": [
+        { "term": "Tundra", "meaning": "A cold, mostly treeless landscape with low-growing plants." },
+        { "term": "Ocean acidification", "meaning": "A change in ocean chemistry that makes seawater more acidic." }
+      ],
+      "question": "If you could add one measurement next to a map of greener tundra, what would you measure and why?",
+      "deeper": {
+        "context": "Satellites can compare huge areas over time, while teams on the ground can tell which plants are changing. Greenness, land ice and ocean chemistry each answer a different question about the Arctic.",
+        "question": "How could you check whether a greener area has more of the same plants or different plants from before?"
+      },
+      "sources": [
+        { "label": "Arctic Report Card: executive summary", "url": "https://arcticreportcard.org/executive-summary/" },
+        { "label": "CIRES: key findings from the new report", "url": "https://cires.colorado.edu/news/arctic-becoming-greener-and-more-fire-prone-while-its-ocean-waters-are-increasingly-acidic" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Adult_dunlin_on_the_Arctic_tundra_%2851356554302%29.jpg/960px-Adult_dunlin_on_the_Arctic_tundra_%2851356554302%29.jpg",
+        "alt": "A dunlin, a small shorebird, among the low plants of the Arctic tundra",
+        "caption": "A dunlin on Arctic tundra. This file photo illustrates the habitat, rather than the 2026 findings.",
+        "credit": "U.S. Fish and Wildlife Service Alaska",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Adult_dunlin_on_the_Arctic_tundra_(51356554302).jpg"
+      }
+    },
+    {
+      "id": "un-water-conference",
+      "category": "World",
+      "title": "Senegal and the UAE put safe water on the international agenda",
+      "brief": "At the UN Water Conference in Abu Dhabi, governments are discussing how to turn promises about clean water into projects people can use.",
+      "paragraphs": [
+        "The United Arab Emirates and Senegal are co-hosting the conference from 8 to 10 December. It focuses on an international goal: safe water and sanitation for everyone. At the opening, the United Nations said 2.1 billion people still lack safely managed drinking water.",
+        "The meeting covers who will pay for water systems, how to protect supplies and how countries can cooperate when they share rivers. The organisers are due to summarise the discussions after the conference. A promise made at a meeting is only the start; a working local water system needs money, people and upkeep."
+      ],
+      "why": "Reliable water affects how often people get sick, how much time families spend collecting water and whether farmers can grow food.",
+      "words": [{ "term": "Sanitation", "meaning": "Systems that safely manage waste, including toilets and sewage treatment." }],
+      "question": "What evidence would show that a promise about drinking water had made a difference in a community?",
+      "deeper": {
+        "context": "Counting new taps is one way to measure a project. Other measures are whether water is available every day, whether it passes safety tests, and whether people can afford to use it.",
+        "question": "If two towns each installed 100 taps, what other information would help you judge which town's project worked better?"
+      },
+      "sources": [
+        { "label": "United Nations: conference programme", "url": "https://sdgs.un.org/conferences/water2026" },
+        { "label": "UN News: report from the conference opening", "url": "https://news.un.org/en/story/2026/12/1168952" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Abu_Dhabi_skyline_-_corniche_2.jpg/960px-Abu_Dhabi_skyline_-_corniche_2.jpg",
+        "alt": "The Abu Dhabi skyline beside the water",
+        "caption": "The waterfront skyline of Abu Dhabi, the host city. This is a file photo.",
+        "credit": "Sabithnav",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Abu_Dhabi_skyline_-_corniche_2.jpg"
+      }
+    },
+    {
+      "id": "un-ai-safeguards",
+      "category": "Technology",
+      "title": "UN rights chief calls for clearer rules for AI",
+      "brief": "At a press conference in Geneva, Volker Türk asked governments and companies to keep people in control of powerful AI systems.",
+      "paragraphs": [
+        "Speaking in Geneva on 9 December, the United Nations human rights chief called for stronger rules on how companies design, build and use artificial intelligence. Reuters reported that Türk wants companies to explain more about how their systems work and how people check them.",
+        "Türk also called for human rights checks before AI products are released and while they are in use. His comments were a call for action, not the announcement of a new international law. Governments and companies would still have to decide how to put those ideas into practice."
+      ],
+      "why": "If an AI tool helps make important decisions, people need ways to find out what happened and challenge a mistake. The question is who should be responsible for making that possible.",
+      "words": [{ "term": "Oversight", "meaning": "Checking how something is run and stepping in when there is a problem." }],
+      "question": "If a school used AI to give feedback, what would you want it to tell students about how that feedback was made?",
+      "deeper": {
+        "context": "A company can test its own tool before releasing it. An independent reviewer can also look for problems the company missed. A third check is whether users can report and challenge mistakes after release.",
+        "question": "Which of the three checks would be best at finding an unfair result that happens only to a small group of users? What would you need from the other checks?"
+      },
+      "sources": [
+        { "label": "Reuters via U.S. News: AI comments at the briefing", "url": "https://www.usnews.com/news/top-news/articles/2026-12-09/un-human-rights-chief-urges-ai-regulation-amid-growing-risk-concerns" },
+        { "label": "UN Geneva: press conference notice", "url": "https://www.ungeneva.org/en/news-media/press-conference-announcement/2026/12/human-rights-press-conference" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Palace_of_Nations_-_flags_-_2.JPG/960px-Palace_of_Nations_-_flags_-_2.JPG",
+        "alt": "Rows of national flags outside the Palais des Nations",
+        "caption": "Flags outside the UN's Palais des Nations in Geneva. This is a file photo.",
+        "credit": "Benoît Prieur",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Palace_of_Nations_-_flags_-_2.JPG"
+      }
+    },
+    {
+      "id": "nobel-award-day",
+      "category": "Culture",
+      "title": "Nobel laureates are due to receive their awards in two cities",
+      "brief": "The Nobel ceremonies on 10 December share a date, but Stockholm and Oslo host different awards.",
+      "paragraphs": [
+        "The Stockholm Concert Hall is due to host the awards for physics, chemistry, physiology or medicine, literature and economic sciences. The winners receive medals and diplomas. The date commemorates the death of Alfred Nobel.",
+        "A separate ceremony in Oslo is scheduled to honour Peace Prize laureate Navi Pillay, a South African jurist. The Nobel Peace Center is preparing an exhibition on her work in international justice. Nobel Week also offers public lectures where the winners describe their own work."
+      ],
+      "why": "The ceremonies celebrate achievements in very different fields. Listening to the winners' lectures can reveal the problems and teamwork behind a much shorter headline.",
+      "words": [{ "term": "Laureate", "meaning": "A person honoured with a major prize." }, { "term": "Jurist", "meaning": "An expert in law, such as a judge or legal scholar." }],
+      "question": "What question would you ask one of the winners about how they got started?",
+      "deeper": {
+        "context": "The official programme lists who gets each medal. A lecture lets a laureate explain the work in their own words. An independent report might ask other experts how they see the achievement.",
+        "question": "Which of those sources would you use to explain why a prize matters, and what would you check with a second source?"
+      },
+      "sources": [
+        { "label": "Nobel Prize: Stockholm award ceremony", "url": "https://www.nobelprize.org/ceremonies/nobel-prize-award-ceremony-2026/" },
+        { "label": "Nobel Peace Center: Oslo programme and exhibition", "url": "https://www.nobelpeacecenter.org/en/pressrelease/nobel-days-2026-the-nobel-peace-center-s-press-programme" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/The_concert_hall_stockholm_sweden_20050616.jpg/960px-The_concert_hall_stockholm_sweden_20050616.jpg",
+        "alt": "Stockholm Concert Hall seen from the square outside",
+        "caption": "Stockholm Concert Hall, the Swedish venue for the awards. This is a file photo.",
+        "credit": "Jonas Bergsten",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:The_concert_hall_stockholm_sweden_20050616.jpg"
+      }
+    },
+    {
+      "id": "japan-gdp-revision",
+      "category": "Japan & Asia",
+      "title": "Japan gets a revised picture of its economy",
+      "brief": "New figures show that the size of Japan's economy fell by about 0.2% from one quarter to the next.",
+      "paragraphs": [
+        "Japan's Cabinet Office published its second estimate on 8 December. It measures the goods and services produced between July and September. The first estimate was close to flat. With more information, the statistics office now estimates output was 0.2% lower than in April to June, after adjusting for changes in prices.",
+        "Some reports describe a 0.8% decline. That is the annualised rate: it asks what the decline would roughly add up to if the same pace continued for four quarters. It is another way of expressing the same quarter's change, not a measurement of the whole year."
+      ],
+      "why": "Many numbers in the news come from early estimates. This release shows why it is worth checking when a figure was published and what period it describes.",
+      "words": [{ "term": "GDP", "meaning": "Gross domestic product, a measure of the value of goods and services produced in an economy." }],
+      "question": "If two headlines use 0.2% and 0.8%, what label would you put next to each to prevent confusion?",
+      "deeper": {
+        "context": "The revised estimate includes records about company spending that arrived after the first release. Comparing the two estimates helps you see how new evidence can change a headline about the same period.",
+        "question": "If a new headline merely said 'Japan's economy fell 0.8%', what would you add so readers did not mistake the annualised rate for a full year's result?"
+      },
+      "sources": [
+        { "label": "Japan Cabinet Office: revised GDP estimates (PDF)", "url": "https://www.esri.cao.go.jp/en/sna/data/sokuhou/files/2026/qe263_2/pdf/gaiyou2632_e.pdf" },
+        { "label": "Jiji Press: report on the revised figures", "url": "https://jen.jiji.com/business/economy/2026120800224" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Shinjuku_skyline%2C_Tokyo_-_Sony_A7R_%2811831328835%29.jpg/960px-Shinjuku_skyline%2C_Tokyo_-_Sony_A7R_%2811831328835%29.jpg",
+        "alt": "Office towers in Tokyo's Shinjuku district",
+        "caption": "A file photo of Shinjuku's skyline in Tokyo.",
+        "credit": "Luke Ma",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Shinjuku_skyline,_Tokyo_-_Sony_A7R_(11831328835).jpg"
+      }
+    },
+    {
+      "id": "hong-kong-bus-fares",
+      "category": "Economy",
+      "title": "Hong Kong approves fare rises for three bus companies",
+      "brief": "Some bus rides will cost more from 3 January 2027. How much more depends on the route.",
+      "paragraphs": [
+        "Hong Kong's government approved higher fares for Kowloon Motor Bus, Citybus and New Lantao Bus on 8 December. It turned down a request from Long Win Bus. Most trips on everyday commuter routes are expected to cost extra, but the government says that for more than 90% of those trips the increase will be no more than HK$1.",
+        "The government pointed to higher costs for bus companies, including fuel. It also agreed to smaller rises than the companies had asked for, to limit what riders would have to pay."
+      ],
+      "why": "A change of HK$1 may seem small on one ride, but it adds up for someone who takes the bus every day.",
+      "words": [{ "term": "Fare", "meaning": "The price of a trip on public transport." }],
+      "question": "If each ride costs HK$1 more and you take two rides a day for five days, how much more will that week cost?",
+      "deeper": {
+        "context": "The approved fare adjustments differ by operator: 7.3% for Kowloon Motor Bus, 9% for Citybus, and 8.5% for New Lantao Bus. These figures describe the adjustments for the operators. To know your own increase you still need the old and new price for your route.",
+        "question": "If you compared a regular bus commute in Hong Kong with one in Japan, what would you check besides the ticket price?"
+      },
+      "sources": [
+        { "label": "Hong Kong government: fare decision and effective date", "url": "https://www.news.gov.hk/eng/2026/12/20261208/20261208_150819_145.html" },
+        { "label": "RTHK: report on the fare rises", "url": "https://news.rthk.hk/rthk/en/component/k2/1880748-20261208.htm" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/HK_TST_East_Mody_Road_Bus_Terminus_parking_KMBus_28_Double-decker_Nov-2012.JPG/960px-HK_TST_East_Mody_Road_Bus_Terminus_parking_KMBus_28_Double-decker_Nov-2012.JPG",
+        "alt": "A double-decker bus at the Mody Road terminus in Hong Kong",
+        "caption": "File photo of a Kowloon Motor Bus double-decker in Tsim Sha Tsui East.",
+        "credit": "Finaclidoa",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:HK_TST_East_Mody_Road_Bus_Terminus_parking_KMBus_28_Double-decker_Nov-2012.JPG"
+      }
+    },
+    {
+      "id": "bts-year-end-tour-chart",
+      "category": "Culture",
+      "title": "BTS tops Billboard's 2026 touring chart",
+      "brief": "The South Korean group's Arirang world tour took in US$586.3 million from shows counted by Billboard.",
+      "paragraphs": [
+        "The US music magazine Billboard released its year-end concert charts on 8 December, US time. BTS came first on the Top Tours chart. The group played 48 shows in the period covered and sold almost three million tickets.",
+        "The tour began in South Korea in April and travelled through Asia, Europe and North America during the period. Billboard used ticket sales reported for shows up to 30 September, so later stops were not included in this ranking."
+      ],
+      "why": "This chart shows how far a tour can reach across countries. It also shows why the dates and the way a chart counts matter.",
+      "words": [{ "term": "Gross ticket sales", "meaning": "The money taken in from ticket sales before costs are subtracted." }],
+      "question": "Would a show in November count toward this chart? What in the article tells you?",
+      "deeper": {
+        "context": "BTS led the chart for money taken in from tickets. Bad Bunny led Billboard's separate chart for the number of tickets sold. A tour can bring in more money with fewer tickets if its average ticket price is higher. The charts also rely on figures submitted to Billboard.",
+        "question": "If someone said 'BTS had the biggest tour', what measure and time period would you ask them to specify?"
+      },
+      "sources": [
+        { "label": "Billboard: 2026 year-end touring charts and measures", "url": "https://www.billboard.com/pro/bts-bad-bunny-new-generation-2026-touring-charts" },
+        { "label": "Yonhap: BTS touring results and chart cutoff", "url": "https://en.yna.co.kr/view/AEN20261209006151315" }
+      ],
+      "image": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/BTS_on_the_33rd_Golden_Disc_Awards_red_carpet%2C_5_January_2019_02.jpg/960px-BTS_on_the_33rd_Golden_Disc_Awards_red_carpet%2C_5_January_2019_02.jpg",
+        "alt": "The seven members of BTS posing together on a red carpet",
+        "caption": "BTS at the Golden Disc Awards in 2019. This archive photo is not from the Arirang tour.",
+        "credit": "Newsen",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:BTS_on_the_33rd_Golden_Disc_Awards_red_carpet,_5_January_2019_02.jpg"
+      }
+    }
+  ]
+}

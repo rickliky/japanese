@@ -147,6 +147,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   border-radius: .9rem; background: var(--paper);
 }
 .dashboard-card-maths { --accent: #574398; --dark: #392767; --tint: #eee9fa; }
+.dashboard-card-news, .news-layout { --accent: #286180; --dark: #1a4862; --tint: #e8f2f8; }
 .dashboard-card-heading { display: flex; align-items: center; gap: .75rem; }
 .dashboard-card-heading h3 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.6rem); }
 .dashboard-card-heading p, .dashboard-card > p { margin: 0; color: var(--soft); }
@@ -154,13 +155,27 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .dashboard-card-icon { display: grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1; border-radius: .65rem; color: var(--dark); background: var(--tint); font-size: 1.65rem; font-weight: 750; }
 .dashboard-card .actions { margin-block: auto 0; padding-top: .3rem; }
 .dashboard-card-progress { font-size: .85rem; font-weight: 650; }
-.dashboard-planned {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1.5rem;
-  margin-top: 1.15rem; padding: .9rem 1.1rem; border: 1px dashed #aab6c1; border-radius: .75rem; background: #eef1f3;
+.lesson-cover.news-cover { background: linear-gradient(120deg, #163754, #2a6382); }
+.lesson-cover.news-cover .eyebrow { color: #b9d8ef; }
+.news-edition-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.news-edition-heading :is(h2, p) { margin-block: .5rem; }
+.news-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .8rem;
+  list-style: none; padding: 0; margin-top: .8rem;
 }
-.dashboard-planned h2, .dashboard-planned p { margin: 0; }
-.dashboard-planned .eyebrow { color: #4d6276; }
-.dashboard-planned > p { color: var(--soft); }
+.news-card { min-width: 0; margin: 0; border-top: 3px solid var(--accent); }
+.news-card h3 { margin-block: .35rem; }
+.news-card p:last-child { margin-bottom: 0; }
+.news-read-label { display: inline-block; padding: .15rem .5rem; border-radius: .45rem; background: var(--tint); color: var(--dark); font-weight: 700; }
+.news-reader { max-width: 47rem; margin-inline: auto; }
+.news-reader > h1 { margin-top: .35rem; }
+.news-lede { font-size: 1.12rem; color: var(--soft); }
+.news-reader figure { margin: 1.15rem 0; }
+.news-reader figure img { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 25rem; object-fit: contain; border-radius: .45rem; background: var(--tint); }
+.news-reader figcaption { margin-top: .45rem; font-size: .86rem; color: var(--soft); overflow-wrap: anywhere; }
+.news-reader dt { font-weight: 700; }
+.news-reader dd { margin: 0 0 .5rem; }
+.news-reading-end { display: block; height: 1px; }
 
 .lesson-cover {
   display: grid;

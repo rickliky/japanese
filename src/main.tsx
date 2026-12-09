@@ -17,6 +17,8 @@ import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, lessonSection, LessonView, studyPlanLink } from './lesson.tsx'
 import { emptyMaths } from './maths-progress.ts'
 import { MathsIndex, MathsPreview, MathsStudy } from './maths-study.tsx'
+import { mergeNewsReads } from './news-data.ts'
+import { News } from './news.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import { emptyProfile, type LearnerProfile } from './profile.ts'
@@ -24,7 +26,7 @@ import { changeDraft, finishDraft, migrateWorkspace, supabase, type Workspace } 
 import type { DraftConnection } from './use-draft.ts'
 import './style.css'
 
-const dashboardNavigation = [['dashboard', 'Dashboard'], ['nihongo', 'Nihongo'], ['maths', 'Maths']] as const
+const dashboardNavigation = [['dashboard', 'Dashboard'], ['nihongo', 'Nihongo'], ['maths', 'Maths'], ['news', 'News']] as const
 const nihongoNavigation = [
   ['nihongo', 'Overview'], ['lessons', 'Lessons'], ['kana', 'Kana'], ['vocabulary', 'Vocabulary'],
   ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'],
@@ -442,7 +444,7 @@ function App() {
   const [today, setToday] = useState(() => jstDate())
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
-  const area = page === 'maths' ? 'maths' : nihongoPages.has(page) ? 'nihongo' : 'dashboard'
+  const area = page === 'maths' || page === 'news' ? page : nihongoPages.has(page) ? 'nihongo' : 'dashboard'
   const onLinearEquation = page === 'maths' && id === linearEquationTopic.id
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
   const ready = progress !== null
@@ -502,7 +504,7 @@ function App() {
   }, [account.userId, account.checking, account.recovering, account.callbackError, privatePath, hash, area])
 
   useEffect(() => {
-    const sectionTitle = onLinearEquation ? linearEquationTopic.title : area === 'maths' ? 'Maths' : 'Nihongo'
+    const sectionTitle = onLinearEquation ? linearEquationTopic.title : dashboardNavigation.find(([path]) => area === path)?.[1]
     document.title = area === 'dashboard' ? dashboardTitle : `${sectionTitle} · ${dashboardTitle}`
   }, [area, onLinearEquation])
 
@@ -539,6 +541,13 @@ function App() {
     content = <MathsIndex progress={account.workspace?.maths} />
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
+  } else if (page === 'news') {
+    content = <News key={account.userId ?? 'visitor'} today={today} date={id} storyId={mode}
+      userId={account.userId} reads={account.workspace?.newsReads} save={entries => account.change(workspace => {
+        const current = workspace.newsReads ?? {}
+        const newsReads = mergeNewsReads(current, entries)
+        return newsReads === current ? workspace : { ...workspace, newsReads }
+      })} />
   } else if (onLinearEquation) {
     content = account.userId && account.workspace
       ? <MathsStudy key={account.userId} id={account.userId} today={today} progress={account.workspace.maths ?? emptyMaths}

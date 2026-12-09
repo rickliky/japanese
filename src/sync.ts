@@ -4,6 +4,7 @@ import { validateConversation, type ConversationStudy } from './conversation-pro
 import { validateDraft, type StudyDraft } from './draft.ts'
 import { validateFestival, type FestivalProgress } from './festival-progress.ts'
 import { validateMaths, type MathsProgress } from './maths-progress.ts'
+import { validateNewsReads, type NewsReads } from './news-data.ts'
 import { validateProfile, type LearnerProfile } from './profile.ts'
 import { currentRecords, emptyProgress, mergeProgress, validateProgress, type Progress, type Session } from './progress.ts'
 import { accountStorage } from './storage.ts'
@@ -12,6 +13,7 @@ export type SyncedDraft = { stamp: string; updatedAt: string; draft: StudyDraft 
 export type Workspace = {
   schemaVersion: 1; progress: Progress; drafts: Record<string, SyncedDraft>
   profile?: LearnerProfile; festival?: FestivalProgress; conversationStudy?: ConversationStudy; maths?: MathsProgress
+  newsReads?: NewsReads
 }
 type WorkspaceRow = { revision: number; workspace: Workspace }
 
@@ -43,6 +45,7 @@ export function readWorkspace(value: unknown): Workspace {
   if (workspace.festival !== undefined) validateFestival(workspace.festival)
   if (workspace.conversationStudy !== undefined) validateConversation(workspace.conversationStudy)
   if (workspace.maths !== undefined) validateMaths(workspace.maths)
+  if (workspace.newsReads !== undefined) validateNewsReads(workspace.newsReads)
   return workspace.profile === undefined ? workspace : { ...workspace, profile: validateProfile(workspace.profile) }
 }
 
