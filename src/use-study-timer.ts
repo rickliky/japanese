@@ -20,13 +20,19 @@ function activityInView() {
   return null
 }
 
-export function useStudyTimer(sessionId: string, date: string, enabled: boolean, creditTime: (time: StudyTime, id: string, date: string) => void) {
+export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
+  creditTime: (time: StudyTime, id: string, date: string) => void, selectedActivity?: Activity | null) {
   const credit = useRef(creditTime)
+  const selection = useRef(selectedActivity)
   useLayoutEffect(() => { credit.current = creditTime })
   const controls = useRef<{
-    togglePause: () => void; toggleAway: () => void; hold: () => void; release: () => void
+    togglePause: () => void; toggleAway: () => void; hold: () => void; release: () => void; refreshActivity: () => void
   } | null>(null)
   const [snapshot, setSnapshot] = useState(waiting)
+  useLayoutEffect(() => {
+    selection.current = selectedActivity
+    controls.current?.refreshActivity()
+  }, [selectedActivity])
 
   useEffect(() => {
     if (!enabled) return
@@ -65,7 +71,8 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
       const inDate = now >= dayStart && now < dayEnd
       const visible = focused && !document.hidden
       const idle = now - lastInput >= idleMs
-      const next = !inDate || paused || held ? null : awayUntil ? 'speaking' : visible && !idle ? activityInView() : null
+      const next = !inDate || paused || held ? null : awayUntil ? 'speaking' : visible && !idle
+        ? selection.current === undefined ? activityInView() : selection.current : null
       if (checkpoint || next !== active || pendingMs >= checkpointMs) flush()
       active = next
 
@@ -105,8 +112,19 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
         held = false
         sample(true)
       },
+      refreshActivity() {
+        sample(true, true)
+        if (selection.current === null && awayUntil) {
+          awayUntil = 0
+          sample()
+        }
+      },
     }
     const interact = () => sample(true)
+    const engage = () => {
+      if (selection.current !== undefined && !document.hidden) focused = true
+      sample(true)
+    }
     const focus = () => { focused = true; sample(true) }
     const blur = () => { focused = false; sample(false, true) }
     const visibility = () => {
@@ -122,8 +140,8 @@ export function useStudyTimer(sessionId: string, date: string, enabled: boolean,
     window.addEventListener('blur', blur, { signal })
     window.addEventListener('pagehide', leaving, { signal })
     window.addEventListener('beforeunload', leaving, { capture: true, signal })
-    document.addEventListener('pointerdown', interact, { signal })
-    document.addEventListener('keydown', interact, { signal })
+    document.addEventListener('pointerdown', engage, { signal })
+    document.addEventListener('keydown', engage, { signal })
     document.addEventListener('visibilitychange', visibility, { signal })
     sample()
 

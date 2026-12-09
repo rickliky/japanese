@@ -20,6 +20,19 @@ const confirmFootwork: Phrase = ['足{あし}をもっと動{うご}かす、と
 
 export const coachPhrases = [coachQuestion, improve, repeat, slower, confirmFootwork]
 
+export const coachPartnerSheet = `卓球のあとに（５〜１０分）
+
+１．まず、学習者から質問するまで待ってください。
+２．直すとよいことを一つだけ、短く答えてください。
+　　例：「もう少し足を動かした方がいいですね。」
+３．聞き返されたら、少しゆっくり、同じ言葉で答えてください。
+４．もう一度やってみましょう。今度は別のアドバイスを一つ伝えてください。
+
+終わったら確認してください。
+□ 自分から質問できた　□ 大事な点が伝わった
+□ 聞き返したり、聞いたことを確認したりできた
+よかったことと、次に練習するとよいことを一つずつ伝えてください。`
+
 export const baselineClues: ConversationClue[] = [
   listen('start-keyword', 'Which topic did you hear?', '練習{れんしゅう}です。', ['Practice', 'A meal', 'A meeting'], '練習 is like Cantonese 練習. Listen for the Japanese sound, れんしゅう.'),
   listen('start-gist', 'Your friend is explaining a plan. What is the main message?', '今日{きょう}は行{い}けません。明日{あした}なら行{い}けます。', ['They can go tomorrow, but not today.', 'They can go today, but not tomorrow.', 'They can go both days.'], 'Listen for the difference between いけません and いけます.'),

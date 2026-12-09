@@ -70,8 +70,8 @@ export function useAccountSync() {
   }, [userId])
 
   function change(update: ChangeWorkspace) {
-    const user = active.current
-    if (!user) return Promise.reject(new Error('Sign in to sync your study records.'))
+    const user = userId
+    if (!user || active.current !== user) return Promise.reject(new Error('Sign in to sync your study records.'))
     setPending(count => count + 1)
     const operation = queue.current.then(async () => {
       if (active.current !== user) throw new Error('This account is no longer signed in.')
@@ -90,8 +90,9 @@ export function useAccountSync() {
   }
 
   async function readCurrent() {
-    const user = active.current
+    const user = userId
     if (!user) return emptyWorkspace
+    if (active.current !== user) throw new Error('This account is no longer signed in.')
     await queue.current
     const row = await fetchWorkspace(user)
     if (active.current !== user) throw new Error('This account is no longer signed in.')

@@ -130,8 +130,8 @@ export function PronunciationButton({ audio, text }: { audio: Audio; text: strin
   return <button className="phrase-pronunciation" type="button" aria-label={`Listen to ${japaneseText(text)}`} onClick={() => audio.play(text)}>Listen</button>
 }
 
-export function AudioButtons({ audio, text, onHeard, subject, localOnly = false }: {
-  audio: Audio; text: string; onHeard?: (pace: Pace) => void; subject?: string; localOnly?: boolean
+export function AudioButtons({ audio, text, onHeard, subject, localOnly = false, naturalFirst = false }: {
+  audio: Audio; text: string; onHeard?: (pace: Pace) => void; subject?: string; localOnly?: boolean; naturalFirst?: boolean
 }) {
   const owner = useId()
   if (!audio.canPlay(text, localOnly)) return <p className="muted">{localOnly
@@ -139,12 +139,15 @@ export function AudioButtons({ audio, text, onHeard, subject, localOnly = false 
     : 'Audio is unavailable. Ask a friend to read this prompt, or enable a Japanese system voice.'}</p>
   const slowLabel = subject ? 'Listen slowly' : 'Play slow'
   const naturalLabel = subject ? 'Listen at natural speed' : 'Play natural speed'
+  const speeds: Pace[] = naturalFirst ? ['natural', 'slow'] : ['slow', 'natural']
   return <>
     <div className="actions">
-      <button type="button" aria-label={subject ? `${slowLabel}: ${subject}` : undefined}
-        onClick={() => audio.play(text, { pace: 'slow', onHeard: onHeard && (() => onHeard('slow')), localOnly, owner })}>{slowLabel}</button>
-      <button type="button" aria-label={subject ? `${naturalLabel}: ${subject}` : undefined}
-        onClick={() => audio.play(text, { onHeard: onHeard && (() => onHeard('natural')), localOnly, owner })}>{naturalLabel}</button>
+      {speeds.map(pace => {
+        const label = pace === 'slow' ? slowLabel : naturalLabel
+        return <button key={pace} type="button" className={naturalFirst && pace === 'natural' ? 'primary' : undefined}
+          aria-label={subject ? `${label}: ${subject}` : undefined}
+          onClick={() => audio.play(text, { pace, onHeard: onHeard && (() => onHeard(pace)), localOnly, owner })}>{label}</button>
+      })}
       {audio.active && audio.audioOwner === owner && <button type="button" onClick={audio.stop}>Stop audio</button>}
     </div>
     {audio.error && audio.audioOwner === owner && <p role="status">{audio.error}</p>}
