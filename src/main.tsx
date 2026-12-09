@@ -6,6 +6,7 @@ import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
 import { AccountPanel, consumeMathsSignIn, useAccountSync } from './account.tsx'
 import { emptyConversation } from './conversation-progress.ts'
 import { ConversationStudyView } from './conversation-study.tsx'
+import { Dashboard, dashboardTitle } from './dashboard.tsx'
 import { draftKey, migrationDrafts } from './draft.ts'
 import { emptyFestival } from './festival-progress.ts'
 import { FamilyFestival } from './festival.tsx'
@@ -22,10 +23,12 @@ import { changeDraft, finishDraft, migrateWorkspace, supabase, type Workspace } 
 import type { DraftConnection } from './use-draft.ts'
 import './style.css'
 
-const navigation = [
-  ['home', 'Home'], ['lessons', 'Lessons'], ['kana', 'Kana'], ['vocabulary', 'Vocabulary'],
-  ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'], ['maths', 'Maths'],
+const dashboardNavigation = [['dashboard', 'Dashboard'], ['nihongo', 'Nihongo'], ['maths', 'Maths']] as const
+const nihongoNavigation = [
+  ['nihongo', 'Overview'], ['lessons', 'Lessons'], ['kana', 'Kana'], ['vocabulary', 'Vocabulary'],
+  ['grammar', 'Grammar'], ['conversation', 'Conversation'], ['interview', 'Interview'], ['progress', 'Progress'],
 ] as const
+const nihongoPages = new Set<string>([...nihongoNavigation.map(([path]) => path), 'lesson', 'revise', 'profile', 'festival', 'conversation-study'])
 type State = ReturnType<typeof deriveState>
 type Audio = ReturnType<typeof useJapaneseAudio>
 const lastLesson = lessons[lessons.length - 1]
@@ -72,7 +75,7 @@ function DisplayOptions({ preferences, onChange, audio }: { preferences: Prefere
   </details>
 }
 
-function Home({ state, ready, resume, name, familyAvailable }: {
+function NihongoOverview({ state, ready, resume, name, familyAvailable }: {
   state: State; ready: boolean; resume: ReturnType<typeof latestContinuation>; name?: string; familyAvailable: boolean
 }) {
   const next = lessons.find(lesson => lessonId(lesson.day) === state.nextLessonId)
@@ -85,7 +88,7 @@ function Home({ state, ready, resume, name, familyAvailable }: {
     <section className="hero">
       <div>
         <p className="eyebrow">{name ? <>Welcome, <bdi>{name}</bdi></> : '12 weeks · 60 minutes a day'}</p>
-        <h1>Japanese, one day at a time.</h1>
+        <h1>Nihongo</h1>
         <p>Build toward everyday conversation and a short interview in Japanese. Each lesson shows exactly what to practise, how to check it and what to save.</p>
         <div className="actions">
           {resume && <a className="button primary" href={resume.href}>Continue Day {resume.day}</a>}
@@ -426,18 +429,19 @@ function ProgressView({ data, state, update, readCurrent, migrate }: {
 }
 
 function App() {
-  const [hash, setHash] = useState(window.location.hash.slice(1) || 'home')
+  const [hash, setHash] = useState(window.location.hash.slice(1) || 'dashboard')
   const [browserProgress, setBrowserProgress] = useState<Progress | null>(null)
   const account = useAccountSync()
   const festivalOnly = account.festivalName !== null
   const privatePath = festivalOnly ? 'festival' : account.conversationOnly ? 'conversation-study' : null
-  const openingPortal = useRef(!window.location.hash)
+  const nihongoTrack = privatePath ?? 'nihongo'
   const emailCallback = useRef(new URLSearchParams(window.location.search).has('code'))
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(storedPreferences)
   const [today, setToday] = useState(() => jstDate())
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
+  const area = page === 'maths' ? 'maths' : nihongoPages.has(page) ? 'nihongo' : 'dashboard'
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
@@ -463,9 +467,8 @@ function App() {
     let generation = 0
     refresh()
     const navigate = () => {
-      openingPortal.current = false
       audio.stop()
-      setHash(window.location.hash.slice(1) || 'home')
+      setHash(window.location.hash.slice(1) || 'dashboard')
     }
     const sync = (event: StorageEvent) => {
       if (event.key === 'nihongo-storage-change') refresh()
@@ -482,26 +485,22 @@ function App() {
     }
   }, [])
 
-  const resumeHref = resume?.href
   useEffect(() => {
     if (account.checking) return
     if ((account.userId || account.recovering) && emailCallback.current) {
       emailCallback.current = false
       if (!account.callbackError && consumeMathsSignIn()) {
-        openingPortal.current = false
         if (hash !== 'maths') window.location.replace('#maths')
         return
       }
     }
     if (account.recovering) return
-    if (privatePath) {
-      if (hash !== privatePath && hash !== 'maths') window.location.replace(`#${privatePath}`)
-      return
-    }
-    if (!openingPortal.current || !account.workspace) return
-    openingPortal.current = false
-    if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
-  }, [account.workspace, account.userId, account.checking, account.recovering, account.callbackError, resumeHref, privatePath, hash])
+    if (privatePath && area === 'nihongo' && hash !== privatePath) window.location.replace(`#${privatePath}`)
+  }, [account.userId, account.checking, account.recovering, account.callbackError, privatePath, hash, area])
+
+  useEffect(() => {
+    document.title = area === 'dashboard' ? dashboardTitle : `${area === 'maths' ? 'Maths' : 'Nihongo'} · ${dashboardTitle}`
+  }, [area])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -526,9 +525,12 @@ function App() {
     try { localStorage.setItem('nihongo-storage-change', `${Date.now()}:${Math.random()}`) } catch { /* Other tabs refresh on focus. */ }
   }
 
+  const name = account.workspace?.profile?.name || account.workspace?.profile?.japaneseName || account.festivalName || undefined
   let content
   if (account.checking || account.recovering) {
     content = null
+  } else if (area === 'dashboard') {
+    content = <Dashboard track={nihongoTrack} resume={resume} maths={account.workspace?.maths} name={name} />
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
   } else if (page === 'maths') {
@@ -604,35 +606,40 @@ function App() {
       const drafts = migrationDrafts()
       await account.change(workspace => migrateWorkspace(workspace, local, drafts))
     } : undefined} /> : <p>Progress is unavailable until browser storage loads.</p>
-  else content = <Home state={state} ready={ready} resume={resume} familyAvailable={!!account.userId}
-    name={account.workspace?.profile?.name || account.workspace?.profile?.japaneseName} />
+  else content = <NihongoOverview state={state} ready={ready} resume={resume} familyAvailable={!!account.userId} name={name} />
 
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
     <header>
       <div className="site-header">
-        <a className="brand" href={privatePath ? `#${privatePath}` : '#home'} onClick={audio.stop}><span lang="ja">日</span> {festivalOnly
-          ? 'Family Festival' : account.conversationOnly ? 'Conversation Practice' : 'Nihongo Study'}</a>
-        <span className="muted">{today} JST</span>
+        <a className="brand" href="#dashboard" onClick={audio.stop}>
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+          {dashboardTitle}
+        </a>
+        <time className="header-date" dateTime={today}>{today} JST</time>
       </div>
-    {!account.recovering && !privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
-      aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
-    {!account.recovering && privatePath && <nav className="site-nav practice-nav" aria-label="Practice areas">
-      <a href={`#${privatePath}`} aria-current={page === privatePath ? 'page' : undefined}>{festivalOnly ? 'Festival' : 'Conversation Practice'}</a>
-      <a href="#maths" aria-current={page === 'maths' ? 'page' : undefined}>Maths</a>
-    </nav>}
+      {!account.recovering && <nav className="site-nav dashboard-nav" aria-label="Dashboard navigation">
+        {dashboardNavigation.map(([key, label]) => <a key={key} href={`#${key === 'nihongo' ? nihongoTrack : key}`} onClick={audio.stop}
+          aria-current={area === key ? 'location' : undefined}>{label}</a>)}
+      </nav>}
+      {!account.recovering && area === 'nihongo' && !privatePath && <div className="nihongo-navigation">
+        <nav className="site-nav nihongo-nav" aria-label="Nihongo navigation">
+          {nihongoNavigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+            aria-current={page === key || (key === 'lessons' && page === 'lesson') || (key === 'progress' && page === 'revise') ? 'page' : undefined}>{label}</a>)}
+        </nav>
+      </div>}
     </header>
     <main id="main" tabIndex={-1}>
       <AccountPanel account={account} practiceSignIn={page === 'maths' ? 'Maths' : page === 'festival' ? 'Festival' : page === 'conversation-study' ? 'Conversation Practice' : undefined} />
-      {!account.recovering && !festivalOnly && page !== 'maths' && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
+      {!account.recovering && area === 'nihongo' && !festivalOnly && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
       }} />}
       {error && <p role="alert" className="error">{error}</p>}
       {content}
     </main>
-    <footer>Study portal · {account.userId ? 'Signed-in progress syncs to your private study account.' : 'Sign in to sync your progress across devices.'}
-      {' '}· <a href="https://voicevox.hiroshiba.jp/nemo/term/">Audio: VOICEVOX Nemo</a></footer>
+    <footer>{dashboardTitle} · {account.userId ? 'Signed-in progress syncs to your private study account.' : 'Sign in to sync your progress across devices.'}
+      {area === 'nihongo' && <>{' '}· <a href="https://voicevox.hiroshiba.jp/nemo/term/">Audio: VOICEVOX Nemo</a></>}</footer>
   </>
 }
 
