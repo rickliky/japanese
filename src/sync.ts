@@ -23,6 +23,7 @@ export const supabase = url && key ? createClient(url, key, {
     storage: accountStorage,
     storageKey: 'nihongo-account-session',
     flowType: 'pkce',
+    detectSessionInUrl: false,
   },
 }) : null
 

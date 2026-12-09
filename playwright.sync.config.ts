@@ -10,7 +10,6 @@ export default defineConfig({
     env: {
       NIHONGO_PUBLIC_SUPABASE_URL: 'https://nihongo-auth.test',
       NIHONGO_PUBLIC_SUPABASE_KEY: 'sb_publishable_mock_test_key',
-      NIHONGO_PUBLIC_EMAIL_CODE_ENABLED: 'true',
     },
   },
   projects: [

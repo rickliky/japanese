@@ -119,6 +119,7 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
 .account-identity { min-width: 0; }
 .account-identity > p:first-child { margin-bottom: .2rem; }
 .account-bar form { max-width: 32rem; padding-bottom: .5rem; }
+.account-bar :is(.password-form, .account-reset-form) { width: 100%; }
 .profile-person + .profile-person { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .45rem; }
 
 .lesson-cover {
@@ -294,7 +295,12 @@ summary { font-weight: 650; cursor: pointer; padding-block: .65rem; }
   .course-time-label, .course-time-status { font-size: .75rem; }
   .course-timer { padding-inline: .5rem; }
   .course-timer button { font-size: .82rem; padding-inline: .35rem; }
+  .lesson-course .course-timer { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .lesson-course .course-time { grid-row: 1; grid-column: 1; }
+  .lesson-course .course-timer > button { grid-row: 1; grid-column: 2; }
+  .lesson-course .course-timer .lesson-shortcuts { grid-column: 1 / -1; }
   .course-stage :is(h1, h2, h3), .course-feedback, .lesson-course .study-activity, .festival-puzzle { scroll-margin-top: 7.5rem; }
+  .lesson-course .study-activity :is(button, summary, input, textarea, select) { scroll-margin-top: 7.5rem; }
   .course-primary { width: 100%; }
   .site-header .muted { font-size: .82rem; }
   .site-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }

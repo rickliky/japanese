@@ -22,7 +22,6 @@ jobs:
         env:
           NIHONGO_PUBLIC_SUPABASE_URL: ${{ vars.NIHONGO_PUBLIC_SUPABASE_URL }}
           NIHONGO_PUBLIC_SUPABASE_KEY: ${{ vars.NIHONGO_PUBLIC_SUPABASE_KEY }}
-          NIHONGO_PUBLIC_EMAIL_CODE_ENABLED: ${{ vars.NIHONGO_PUBLIC_EMAIL_CODE_ENABLED }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

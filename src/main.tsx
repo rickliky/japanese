@@ -484,14 +484,16 @@ function App() {
 
   const resumeHref = resume?.href
   useEffect(() => {
-    if (account.userId && emailCallback.current) {
+    if (account.checking) return
+    if ((account.userId || account.recovering) && emailCallback.current) {
       emailCallback.current = false
-      if (consumeMathsSignIn()) {
+      if (!account.callbackError && consumeMathsSignIn()) {
         openingPortal.current = false
         if (hash !== 'maths') window.location.replace('#maths')
         return
       }
     }
+    if (account.recovering) return
     if (privatePath) {
       if (hash !== privatePath && hash !== 'maths') window.location.replace(`#${privatePath}`)
       return
@@ -499,7 +501,7 @@ function App() {
     if (!openingPortal.current || !account.workspace) return
     openingPortal.current = false
     if (resumeHref && !window.location.hash) window.location.replace(resumeHref)
-  }, [account.workspace, account.userId, resumeHref, privatePath, hash])
+  }, [account.workspace, account.userId, account.checking, account.recovering, account.callbackError, resumeHref, privatePath, hash])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -525,7 +527,7 @@ function App() {
   }
 
   let content
-  if (account.checking) {
+  if (account.checking || account.recovering) {
     content = null
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
@@ -613,16 +615,16 @@ function App() {
           ? 'Family Festival' : account.conversationOnly ? 'Conversation Practice' : 'Nihongo Study'}</a>
         <span className="muted">{today} JST</span>
       </div>
-    {!privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
+    {!account.recovering && !privatePath && <nav className="site-nav" aria-label="Main navigation">{navigation.map(([key, label]) => <a href={`#${key}`} key={key} onClick={audio.stop}
       aria-current={page === key || (page === 'lesson' && key === 'lessons') ? 'page' : undefined}>{label}</a>)}</nav>}
-    {privatePath && <nav className="site-nav practice-nav" aria-label="Practice areas">
+    {!account.recovering && privatePath && <nav className="site-nav practice-nav" aria-label="Practice areas">
       <a href={`#${privatePath}`} aria-current={page === privatePath ? 'page' : undefined}>{festivalOnly ? 'Festival' : 'Conversation Practice'}</a>
       <a href="#maths" aria-current={page === 'maths' ? 'page' : undefined}>Maths</a>
     </nav>}
     </header>
     <main id="main" tabIndex={-1}>
       <AccountPanel account={account} practiceSignIn={page === 'maths' ? 'Maths' : page === 'festival' ? 'Festival' : page === 'conversation-study' ? 'Conversation Practice' : undefined} />
-      {!festivalOnly && page !== 'maths' && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
+      {!account.recovering && !festivalOnly && page !== 'maths' && <DisplayOptions preferences={preferences} audio={audio} onChange={next => {
         setPreferences(next)
         try { localStorage.setItem('nihongo-display', JSON.stringify(next)) } catch { /* Settings stay active in this tab. */ }
       }} />}

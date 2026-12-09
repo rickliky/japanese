@@ -7,13 +7,16 @@ import type { Workspace } from '../src/sync.ts'
 
 const accountId = 'fa72608f-7514-44a2-9da4-4811fabce324'
 const accountEmail = 'study@example.test'
-const code = 'mock-email-link-code'
+const recoveryCode = 'test-password-recovery-code'
+const testPassword = 'test account passphrase'
 const user = { id: accountId, email: accountEmail, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const tokenSegment = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
-function mockAccount(identity = user, initialWorkspace?: Workspace) {
+function mockAccount(identity = user, initialWorkspace?: Workspace, initialPassword: string | null = testPassword) {
   const token = `${tokenSegment({ typ: 'JWT', alg: 'HS256' })}.${tokenSegment({ sub: identity.id, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`
   let row: { revision: number; workspace: Workspace } | null = initialWorkspace ? { revision: 1, workspace: initialWorkspace } : null
   let challenge = ''
+  let password = initialPassword
+  const session = { access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity }
   return async (context: BrowserContext) => {
     await context.route('https://nihongo-auth.test/**', async route => {
       const request = route.request()
@@ -21,37 +24,47 @@ function mockAccount(identity = user, initialWorkspace?: Workspace) {
       const method = request.method()
       const headers = {
         'access-control-allow-origin': '*',
-        'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+        'access-control-allow-methods': 'GET, POST, PATCH, PUT, OPTIONS',
         'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*',
       }
       const reply = (json: unknown, status = 200) => route.fulfill({ json, status, headers })
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
-      if (url.pathname === '/auth/v1/otp') {
+      if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+        const entered = request.postDataJSON()
+        if (!password || entered.email !== identity.email || entered.password !== password) {
+          return reply({ msg: 'Invalid credentials', error_code: 'invalid_credentials' }, 400)
+        }
+        return reply(session)
+      }
+      if (url.pathname === '/auth/v1/recover') {
+        expect(request.postDataJSON().email).toBe(identity.email)
         challenge = request.postDataJSON().code_challenge
         return reply({})
       }
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
         const { auth_code, code_verifier } = request.postDataJSON()
-        if (auth_code !== code || !challenge || typeof code_verifier !== 'string' || createHash('sha256').update(code_verifier).digest('base64url') !== challenge) {
+        if (auth_code !== recoveryCode || !challenge || typeof code_verifier !== 'string' || createHash('sha256').update(code_verifier).digest('base64url') !== challenge) {
           return reply({ msg: 'Missing or incorrect test PKCE verifier' }, 401)
         }
-        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
+        challenge = ''
+        return reply(session)
       }
-      if (url.pathname === '/auth/v1/verify') {
-        if (method === 'GET') {
-          if (!challenge || url.searchParams.get('token') !== 'mock-magic-link') return reply({ msg: 'Invalid test link' }, 403)
-          const callback = new URL(url.searchParams.get('redirect_to')!)
-          callback.searchParams.set('code', code)
-          // WebKit does not allow route.fulfill to return a redirect status.
-          return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(callback.href)})</script>` })
+      if (url.pathname === '/auth/v1/verify' && method === 'GET') {
+        if (!challenge || url.searchParams.get('token') !== 'mock-reset-link' || url.searchParams.get('type') !== 'recovery') {
+          return reply({ msg: 'Invalid test link' }, 403)
         }
-        const submitted = request.postDataJSON()
-        if (!challenge || submitted.type !== 'email' || submitted.email !== identity.email || submitted.token !== '01234567') {
-          return reply({ msg: 'Email code is invalid or has expired', error_code: 'otp_expired' }, 403)
-        }
-        return reply({ access_token: token, refresh_token: 'mock-refresh-token', expires_in: 3600, token_type: 'bearer', user: identity })
+        const callback = new URL(url.searchParams.get('redirect_to')!)
+        callback.searchParams.set('code', recoveryCode)
+        // WebKit does not allow route.fulfill to return a redirect status.
+        return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(callback.href)})</script>` })
       }
-      if (url.pathname === '/auth/v1/user') return reply(identity)
+      if (url.pathname === '/auth/v1/user') {
+        if (method === 'PUT') {
+          if (request.headers().authorization !== `Bearer ${token}`) return reply({ msg: 'Private account required' }, 401)
+          password = request.postDataJSON().password
+        }
+        return reply(identity)
+      }
       if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
       if (url.pathname !== '/rest/v1/study_workspaces' || request.headers().authorization !== `Bearer ${token}`) {
         return reply({ message: 'Private account required' }, 401)
@@ -73,19 +86,17 @@ function mockAccount(identity = user, initialWorkspace?: Workspace) {
   }
 }
 
-async function signIn(page: Page, email = accountEmail) {
+async function signIn(page: Page, email = accountEmail, password = testPassword) {
   await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toHaveCount(0)
   const signInBox = page.getByText('Sign in to sync your progress', { exact: true })
   await expect(signInBox).toBeVisible()
   if (!await page.getByLabel('Email address').isVisible()) await signInBox.click()
   await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await expect(page.getByText('Check your email.', { exact: false })).toBeVisible()
-  await page.goto(`./?code=${code}`)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const account = page.getByRole('region', { name: 'Study account' })
   await expect(account.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible()
   await expect(account.getByText('Synced', { exact: true })).toBeVisible()
-  expect(new URL(page.url()).searchParams.has('code')).toBe(false)
 }
 
 test('an unfinished kana check and saved study dates follow a signed-in account to another browser', async ({ page, browser, context, baseURL }) => {
@@ -217,7 +228,6 @@ test('festival opens the synced learner profile and preserves earlier shared res
   await expect(page.getByLabel('Email address')).toBeVisible()
   await expect(page.getByLabel('Player nickname')).toHaveCount(0)
   await signIn(page)
-  await page.getByRole('link', { name: 'Open Family Festival' }).click()
 
   await expect(page.getByRole('heading', { name: 'Welcome, Synced Learner' })).toBeVisible()
   await expect(page.getByLabel('Player nickname')).toHaveCount(0)
@@ -457,21 +467,16 @@ test('maths sign-in returns to the mission map and saves equations, hints and ti
   await page.getByText('Try a sample problem', { exact: true }).click()
   await page.getByRole('button', { name: '9 + x = 17', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'That fits!' })).toBeVisible()
-  await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await expect(page.getByText('Check your email.', { exact: false })).toBeVisible()
-  const maths = await context.newPage()
-  await maths.clock.install()
-  await maths.goto(`./?code=${code}`)
-  await expect(maths).toHaveURL(/#maths$/)
+  await signIn(page, email)
+  await expect(page).toHaveURL(/#maths$/)
 
-  await maths.getByRole('button', { name: 'Start: Parts and totals' }).click()
-  const timer = maths.getByRole('region', { name: 'Maths study timer' })
+  await page.getByRole('button', { name: 'Start: Parts and totals' }).click()
+  const timer = page.getByRole('region', { name: 'Maths study timer' })
   await expect(timer).toContainText('Tracking')
-  await maths.clock.runFor(16_000)
-  await maths.getByRole('button', { name: '9 + x = 17', exact: true }).click()
-  await expect(maths.getByRole('heading', { name: 'That fits!' })).toBeVisible()
-  await expect(maths.getByText('Check: 9 + 8 = 17.', { exact: false })).toBeVisible()
+  await page.clock.runFor(16_000)
+  await page.getByRole('button', { name: '9 + x = 17', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'That fits!' })).toBeVisible()
+  await expect(page.getByText('Check: 9 + 8 = 17.', { exact: false })).toBeVisible()
   await timer.getByRole('button', { name: 'Back to Maths' }).click()
   await expect(timer).not.toContainText('syncing')
   const tracked = await timer.locator('strong').innerText()
@@ -554,50 +559,73 @@ test('maths learners can write an equation and save the article’s writing chal
   await expect(page.getByRole('textbox', { name: 'Story 1', exact: true })).toHaveValue(story)
 })
 
-test('a Festival learner can finish signing in with the email code instead of a link', async ({ page, context }) => {
-  const email = 'code-player@example.test'
+test('a signed-in learner can change a password and sign in without an email', async ({ page, context }) => {
+  const email = 'password-player@example.test'
   await mockAccount({
     ...user, id: '37d445bb-5023-482a-8e80-279cedd403f9', email,
-    app_metadata: { study_access: 'festival', festival_name: 'Code Player' },
+    app_metadata: { study_access: 'festival', festival_name: 'Password Player' },
   })(context)
   await page.goto('./#festival')
-  await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await page.getByRole('button', { name: 'Enter email code instead' }).click()
-  const code = page.getByLabel('Email sign-in code')
-  await code.fill('12345678')
-  await page.getByRole('button', { name: 'Sign in with code' }).click()
-  await expect(page.getByRole('alert')).toContainText('Email code is invalid or has expired')
-  await code.fill('01234567')
-  await page.getByRole('button', { name: 'Sign in with code' }).click()
-  await expect(page.getByRole('heading', { name: 'Welcome, Code Player' })).toBeVisible()
-  await expect(page).toHaveURL(/#festival$/)
+  await signIn(page, email)
+  await page.getByRole('button', { name: 'Set or change password' }).click()
+  const replacement = 'changed test passphrase'
+  await page.getByLabel('New password', { exact: true }).fill(replacement)
+  await page.getByLabel('Confirm new password', { exact: true }).fill(testPassword)
+  await page.getByRole('button', { name: 'Save password' }).click()
+  await expect(page.getByRole('alert')).toContainText('The passwords don’t match.')
+  await page.getByLabel('Confirm new password', { exact: true }).fill(replacement)
+  await page.getByRole('button', { name: 'Save password' }).click()
+  await expect(page.getByText('Password saved.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page.getByLabel('Email address')).toBeVisible()
-  await expect(code).toHaveCount(0)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+  await page.getByLabel('Password', { exact: true }).fill(testPassword)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Email or password not recognized.')
+  await signIn(page, email, replacement)
+  await expect(page.getByRole('heading', { name: 'Welcome, Password Player' })).toBeVisible()
 })
 
-test('a Festival learner can paste a fresh link in the browser that requested it', async ({ page, context }) => {
-  const email = 'link-player@example.test'
+test('a learner can set a first password with a pasted recovery link and return to their maths progress', async ({ page, context }) => {
+  const email = 'setup-player@example.test'
   await mockAccount({
     ...user, id: 'f8c44638-9a74-4d8f-8177-8612ab06aad5', email,
-    app_metadata: { study_access: 'festival', festival_name: 'Link Player' },
-  })(context)
-  await page.goto('./#festival')
+    app_metadata: { study_access: 'festival', festival_name: 'Setup Player' },
+  }, { schemaVersion: 1, progress: emptyProgress, drafts: {}, maths: {
+    version: 1, time: [], attempts: [{ id: '07fbca31-8d6b-4b7e-aac3-6fefbde1150e', problemId: 'parts-seats',
+      at: new Date().toISOString(), version: 1, response: 1, usedHint: false }],
+  } }, null)(context)
+  await page.goto('./#maths')
   const callback = new URL('./', page.url()).href
+  await page.getByRole('button', { name: 'Set or reset password' }).click()
   await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await page.getByRole('button', { name: 'Paste email link instead' }).click()
-  const field = page.getByLabel('Sign-in link from your email')
-  const verify = page.getByRole('button', { name: 'Open sign-in link' })
+  await page.getByRole('button', { name: 'Send password link' }).click()
+  await expect(page.getByText('check for the newest password link', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Paste password link instead' }).click()
+  const field = page.getByLabel('Password link from your email')
+  const verify = page.getByRole('button', { name: 'Open password link' })
   const link = new URL('https://nihongo-auth.test/auth/v1/verify')
-  link.search = new URLSearchParams({ type: 'magiclink', token: 'mock-magic-link', redirect_to: 'https://example.test/' }).toString()
+  link.search = new URLSearchParams({ type: 'recovery', token: 'mock-reset-link', redirect_to: 'https://example.test/' }).toString()
   await field.fill(link.href)
   await verify.click()
-  await expect(page.getByRole('alert')).toContainText('Copy the link directly')
+  await expect(page.getByRole('alert')).toContainText('Copy the link from the newest password email')
   link.searchParams.set('redirect_to', callback)
   await field.fill(link.href)
   await verify.click()
-  await expect(page.getByRole('heading', { name: 'Welcome, Link Player' })).toBeVisible()
-  await expect(page).toHaveURL(/#festival$/)
+  await expect(page.getByRole('heading', { name: 'Set your password' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.has('code')).toBe(false)
+  await expect(page.getByRole('button', { name: 'Continue: Parts and totals' })).toHaveCount(0)
+  const otherTab = await context.newPage()
+  await otherTab.goto('./#maths')
+  await expect(otherTab.getByRole('heading', { name: 'Set your password' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Set your password' })).toBeVisible()
+  await page.getByLabel('New password', { exact: true }).fill(testPassword)
+  await page.getByLabel('Confirm new password', { exact: true }).fill(testPassword)
+  await page.getByRole('button', { name: 'Save password' }).click()
+  await expect(page).toHaveURL(/#maths$/)
+  await expect(page.getByRole('button', { name: 'Continue: Parts and totals' })).toBeVisible()
+  await expect(otherTab.getByRole('button', { name: 'Continue: Parts and totals' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await signIn(page, email)
+  await expect(page.getByRole('button', { name: 'Continue: Parts and totals' })).toBeVisible()
 })
