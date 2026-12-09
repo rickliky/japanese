@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { mathsMissions, mathsProblems, mathsWritingPrompts, wordProblemsSource,
+import { linearEquationTopic, mathsMissions, mathsProblems, mathsTopics, mathsWritingPrompts, wordProblemsSource,
   type MathsMission, type MathsProblem, type MathsWritingPrompt } from '../content/maths.ts'
 import { CourseTimer } from './course-timer.tsx'
 import { checkMathsEquation } from './maths-equations.ts'
@@ -11,22 +11,47 @@ import { useSyncedStudyTime } from './use-synced-study-time.ts'
 type MathsSave = (update: (progress: MathsProgress) => MathsProgress) => Promise<unknown>
 type Run = { mission: MathsMission; deck: MathsProblem[] }
 
-function MathsCover() {
+function MathsCover({ topic }: { topic?: typeof linearEquationTopic }) {
   return <section className="lesson-cover course-cover">
     <div>
-      <p className="eyebrow">Maths Lab · Word problems</p>
-      <h1>From stories to equations</h1>
-      <p className="cover-summary">Read the story, connect its quantities, and check that your equation makes sense.</p>
+      <p className="eyebrow">Maths Lab</p>
+      <h1>{topic?.title ?? 'Maths'}</h1>
+      <p className="cover-summary">{topic?.description ?? 'Choose a topic to start practising or pick up where you left off.'}</p>
     </div>
-    <span className="cover-kana" aria-hidden="true">𝑥</span>
+    <span className="cover-kana" aria-hidden="true">{topic ? '𝑥' : '×'}</span>
   </section>
+}
+
+export function MathsIndex({ progress }: { progress?: MathsProgress }) {
+  const latest = latestMathsAttempts(progress?.attempts ?? [])
+  return <div className="course-layout maths-course">
+    <MathsCover />
+    <section aria-labelledby="maths-topics-title">
+      <h2 id="maths-topics-title">Maths topics</h2>
+      <div className="dashboard-areas">
+        {mathsTopics.map(topic => {
+          const reached = [...topic.problems.keys()].filter(id => latest.has(id)).length
+          return <article className="dashboard-card" aria-labelledby={`maths-topic-${topic.id}`} key={topic.id}>
+            <div className="dashboard-card-heading"><h3 id={`maths-topic-${topic.id}`}>{topic.title}</h3></div>
+            <p>{topic.description}</p>
+            <p>{topic.missions.length} missions · {topic.problems.size} problems</p>
+            {reached > 0 && <p className="dashboard-card-progress">{reached} of {topic.problems.size} problems reached</p>}
+            <div className="actions">
+              <a className="button primary" href={`#maths/${topic.id}`}>{reached ? 'Continue' : 'Open'} {topic.title}</a>
+            </div>
+          </article>
+        })}
+      </div>
+    </section>
+  </div>
 }
 
 export function MathsPreview({ canSignIn }: { canSignIn: boolean }) {
   const [sample, setSample] = useState(0)
   const firstMission = mathsMissions[0]
   return <div className="course-layout maths-course">
-    <MathsCover />
+    <a className="button course-link" href="#maths">All Maths topics</a>
+    <MathsCover topic={linearEquationTopic} />
     <section className="panel course-stage">
       <h2>Start with a worked example</h2>
       <WorkedExample example={firstMission.example} />
@@ -89,13 +114,16 @@ export function MathsStudy({ id, today, progress, save }: { id: string; today: s
   }
 
   return <div className="course-layout maths-course">
-    {!run && !writing && <MathsCover />}
+    {!run && !writing && <>
+      <a className="button course-link" href="#maths">All Maths topics</a>
+      <MathsCover topic={linearEquationTopic} />
+    </>}
     <CourseTimer timer={timer} ms={timer.tracked} active={!!problem || writing} label="Maths study timer" context="today"
       waiting={timer.waiting} retry={timer.retry} error={timer.error}>
       {(run || writing) && <button type="button" className="course-link" onClick={() => {
         setWriting(false)
         setRun(undefined)
-      }}>Back to Maths</button>}
+      }}>Back to missions</button>}
     </CourseTimer>
     {writing ? <section className="panel course-stage" aria-labelledby="maths-writing-title">
       <p className="eyebrow">Maths Lab · Family practice</p>
@@ -111,7 +139,7 @@ export function MathsStudy({ id, today, progress, save }: { id: string; today: s
         {run.mission.id === 'story-lab' || nextWorkshop
           ? <button type="button" className="primary course-primary" onClick={openWorkshop}>Open the story-writing workshop</button>
           : <button type="button" className="primary course-primary" onClick={() => next ? start(next) : setRun(undefined)}>
-            {next ? missionAction(next, latest) : 'Back to Maths missions'}
+            {next ? missionAction(next, latest) : 'Back to missions'}
           </button>}
       </>}
     </section> : <section className="panel course-stage" aria-labelledby="maths-overview">
@@ -372,6 +400,6 @@ function SourceNote() {
       <li><strong>Before and after:</strong> name both quantities and translate a relationship in words into an equation with letters.</li>
       <li><strong>Write problems in reverse:</strong> three stories each about two payments, a percentage discount, a monthly budget, and a two-leg journey.</li>
     </ul>
-    <p>Based on <a href={wordProblemsSource}>Homeschool Math: How to set up algebraic equations to match word problems</a>, with worked examples and new practice stories.</p>
+    <p>Based on <a href={wordProblemsSource}>Homeschool Math: {linearEquationTopic.description}</a>, with worked examples and new practice stories.</p>
   </details>
 }

@@ -438,6 +438,16 @@ export const mathsMissions: MathsMission[] = [
 
 export const mathsProblems = new Map(mathsMissions.flatMap(mission => mission.problems.map(problem => [problem.id, problem] as const)))
 
+export const linearEquationTopic = {
+  id: 'linear-equation',
+  title: 'Linear Equation (Criterion B)',
+  description: 'How to set up algebraic equations to match word problems',
+  missions: mathsMissions,
+  problems: mathsProblems,
+}
+
+export const mathsTopics = [linearEquationTopic]
+
 export const mathsWritingPrompts = [
   {
     id: 'two-payments', title: 'Money earned, two payments',

@@ -20,9 +20,11 @@ function saveAuthValue(key: string, value: string | null) {
 }
 
 export function consumeMathsSignIn() {
-  const expires = Number(savedAuthValue(mathsSignIn))
+  const [expires, destination] = (savedAuthValue(mathsSignIn) ?? '').split(':')
   saveAuthValue(mathsSignIn, null)
-  return expires > Date.now()
+  const expiry = Number(expires)
+  if (!Number.isFinite(expiry) || expiry <= Date.now()) return null
+  return destination && /^#maths(?:\/[a-z0-9-]+)?$/.test(destination) ? destination : '#maths'
 }
 
 export function useAccountSync() {
@@ -246,7 +248,7 @@ export function AccountPanel({ account, practiceSignIn }: { account: Account; pr
         window.location.assign(copiedRecoveryLink(link, redirectTo))
         setLink('')
       } else if (mode === 'reset') {
-        saveAuthValue(mathsSignIn, practiceSignIn === 'Maths' ? String(Date.now() + 60 * 60_000) : null)
+        saveAuthValue(mathsSignIn, practiceSignIn === 'Maths' ? `${Date.now() + 60 * 60_000}:${window.location.hash}` : null)
         const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo })
         if (error && error.code !== 'user_not_found') throw error
         setMode('sent')

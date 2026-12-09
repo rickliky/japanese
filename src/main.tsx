@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { blocks, checkpoints, dailyMinutes, roadmap, skillLabels, sourceLabels } from '../content/curriculum.ts'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, lessonId, lessons } from '../content/lessons.ts'
+import { linearEquationTopic } from '../content/maths.ts'
 import { AccountPanel, consumeMathsSignIn, useAccountSync } from './account.tsx'
 import { emptyConversation } from './conversation-progress.ts'
 import { ConversationStudyView } from './conversation-study.tsx'
@@ -15,7 +16,7 @@ import { ProfileForm } from './learner-profile.tsx'
 import { deriveState, sessionsForLesson, type LessonSchedule } from './learning.ts'
 import { FriendSheet, goToActivity, InterviewPrompt, LessonDate, lessonPath, lessonSection, LessonView, studyPlanLink } from './lesson.tsx'
 import { emptyMaths } from './maths-progress.ts'
-import { MathsPreview, MathsStudy } from './maths-study.tsx'
+import { MathsIndex, MathsPreview, MathsStudy } from './maths-study.tsx'
 import { currentRecords, emptyProgress, encodeProgress, jstDate, maxImportBytes, parseProgress, totalMinutes, type Plan, type Progress } from './progress.ts'
 import { errorMessage, readProgress, recordId, updateProgress } from './storage.ts'
 import { emptyProfile, type LearnerProfile } from './profile.ts'
@@ -442,6 +443,7 @@ function App() {
   const audio = useJapaneseAudio()
   const [page, id, mode, detail] = hash.split('/')
   const area = page === 'maths' ? 'maths' : nihongoPages.has(page) ? 'nihongo' : 'dashboard'
+  const onLinearEquation = page === 'maths' && id === linearEquationTopic.id
   const progress = account.userId ? account.workspace?.progress ?? null : browserProgress
   const ready = progress !== null
   const state = deriveState(progress ?? emptyProgress, today)
@@ -489,8 +491,9 @@ function App() {
     if (account.checking) return
     if ((account.userId || account.recovering) && emailCallback.current) {
       emailCallback.current = false
-      if (!account.callbackError && consumeMathsSignIn()) {
-        if (hash !== 'maths') window.location.replace('#maths')
+      const mathsReturn = !account.callbackError && consumeMathsSignIn()
+      if (mathsReturn) {
+        if (window.location.hash !== mathsReturn) window.location.replace(mathsReturn)
         return
       }
     }
@@ -499,8 +502,9 @@ function App() {
   }, [account.userId, account.checking, account.recovering, account.callbackError, privatePath, hash, area])
 
   useEffect(() => {
-    document.title = area === 'dashboard' ? dashboardTitle : `${area === 'maths' ? 'Maths' : 'Nihongo'} · ${dashboardTitle}`
-  }, [area])
+    const sectionTitle = onLinearEquation ? linearEquationTopic.title : area === 'maths' ? 'Maths' : 'Nihongo'
+    document.title = area === 'dashboard' ? dashboardTitle : `${sectionTitle} · ${dashboardTitle}`
+  }, [area, onLinearEquation])
 
   useEffect(() => {
     const section = page === 'lesson' ? lessonSection(mode, detail) : undefined
@@ -530,10 +534,12 @@ function App() {
   if (account.checking || account.recovering) {
     content = null
   } else if (area === 'dashboard') {
-    content = <Dashboard track={nihongoTrack} resume={resume} maths={account.workspace?.maths} name={name} />
+    content = <Dashboard track={nihongoTrack} resume={resume} name={name} />
+  } else if (page === 'maths' && !onLinearEquation) {
+    content = <MathsIndex progress={account.workspace?.maths} />
   } else if (account.userId && !ready) {
     content = <p>Loading your synced study workspace. You can retry the connection above if it doesn’t load.</p>
-  } else if (page === 'maths') {
+  } else if (onLinearEquation) {
     content = account.userId && account.workspace
       ? <MathsStudy key={account.userId} id={account.userId} today={today} progress={account.workspace.maths ?? emptyMaths}
           save={update => account.change(workspace => {

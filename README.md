@@ -1,6 +1,6 @@
 # 231-0823 Dashboard
 
-A family dashboard for **Nihongo** and **Maths**. Nihongo opens the lesson course, Family Festival or Conversation Practice according to the signed-in account. Maths opens the word-problem lab. Both subjects keep private progress under the existing account. There is space for future sections such as News.
+A family dashboard for **Nihongo** and **Maths**. Nihongo opens the lesson course, Family Festival or Conversation Practice according to the signed-in account. Maths lists practice topics, starting with **Linear Equation (Criterion B)**: how to set up algebraic equations to match word problems. Both subjects keep private progress under the existing account. There is space for future sections such as News.
 
 The Nihongo lesson course includes three 60-minute lessons, a 12-week roadmap, and Japanese-only practice sheets for conversation partners. Day 1 covers names and origin, Day 2 covers where you live and work, and Day 3 covers family and personal information. The initial state has no start date, study records or assessed skills.
 

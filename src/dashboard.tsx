@@ -1,6 +1,3 @@
-import { mathsMissions, mathsProblems } from '../content/maths.ts'
-import { latestMathsAttempts, type MathsProgress } from './maths-progress.ts'
-
 export const dashboardTitle = '231-0823 Dashboard'
 
 type NihongoTrack = 'nihongo' | 'festival' | 'conversation-study'
@@ -22,14 +19,12 @@ const nihongoTracks = {
   },
 } satisfies Record<NihongoTrack, { title: string; description: string; action: string }>
 
-export function Dashboard({ track, resume, maths, name }: {
+export function Dashboard({ track, resume, name }: {
   track: NihongoTrack
   resume: { day: number; href: string } | null
-  maths?: MathsProgress
   name?: string
 }) {
   const nihongo = nihongoTracks[track]
-  const mathsReached = maths ? latestMathsAttempts(maths.attempts).size : 0
 
   return <div className="dashboard">
     <section className="dashboard-cover" aria-labelledby="dashboard-title">
@@ -58,11 +53,10 @@ export function Dashboard({ track, resume, maths, name }: {
         <article className="dashboard-card dashboard-card-maths" aria-labelledby="maths-card-title">
           <div className="dashboard-card-heading">
             <span className="dashboard-card-icon" aria-hidden="true">×</span>
-            <div><h3 id="maths-card-title">Maths</h3><p>Word problems and equations</p></div>
+            <div><h3 id="maths-card-title">Maths</h3><p>Practice by topic</p></div>
           </div>
-          <p>Try {mathsMissions.length} short missions, get feedback on your equations, and invent your own stories.</p>
-          {mathsReached > 0 && <p className="dashboard-card-progress">{mathsReached} of {mathsProblems.size} problems reached</p>}
-          <div className="actions"><a className="button primary" href="#maths">{mathsReached > 0 ? 'Continue Maths' : 'Open Maths'}</a></div>
+          <p>Browse topics, try worked examples, and pick up your saved practice.</p>
+          <div className="actions"><a className="button primary" href="#maths">Open Maths</a></div>
         </article>
       </div>
     </section>
