@@ -472,5 +472,37 @@
   "日曜日ということですか？": {
     "natural": "clip-96bc43e17c4924f9.mp3",
     "slow": "clip-10a36b76058404f6.mp3"
+  },
+  "卓球をするのが好きです。": {
+    "natural": "clip-aea8cd83cd4c7d45.mp3",
+    "slow": "clip-ec40647f20a63d4e.mp3"
+  },
+  "音楽を聞くのが好きです。": {
+    "natural": "clip-803ce30938540c22.mp3",
+    "slow": "clip-6408f6686edbd73b.mp3"
+  },
+  "映画を見るのが好きです。": {
+    "natural": "clip-75ab9189cd4eb51d.mp3",
+    "slow": "clip-2be26276d11bcbad.mp3"
+  },
+  "休みの日は何をするのが好きですか？": {
+    "natural": "clip-6c49c2fcc28d6f78.mp3",
+    "slow": "clip-05079f74bdecaf38.mp3"
+  },
+  "卓球をしたいです。": {
+    "natural": "clip-2c48eb52f83b3cb5.mp3",
+    "slow": "clip-8ddff027861121cf.mp3"
+  },
+  "音楽を聞きたいです。": {
+    "natural": "clip-aeeb8dcfb4535b5b.mp3",
+    "slow": "clip-238632bcbb13255f.mp3"
+  },
+  "映画を見たいです。": {
+    "natural": "clip-7031f527c728722a.mp3",
+    "slow": "clip-9b7c2b700456d9c9.mp3"
+  },
+  "今度の休みは何をしたいですか？": {
+    "natural": "clip-8eb33e1cd4d3aadb.mp3",
+    "slow": "clip-5858701c4b9e32f5.mp3"
   }
 }

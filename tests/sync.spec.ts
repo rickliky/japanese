@@ -360,6 +360,7 @@ test('conversation accounts resume audio-first check-ins and use private encount
   await page.getByLabel('Thu', { exact: true }).check()
   await page.getByRole('button', { name: 'Save my plan' }).click()
   await expect(page.getByText('Plan synced.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Build a sentence' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Start check-in' }).click()
   const diagnostic = page.getByRole('region', { name: 'Communication check-in', exact: true })
   const answer = diagnostic.getByRole('button', { name: 'Practice', exact: true })
@@ -380,6 +381,10 @@ test('conversation accounts resume audio-first check-ins and use private encount
   }
   const coach = page.getByRole('region', { name: 'Coach rehearsal' })
   await expect(coach.getByRole('heading', { name: 'What does the coach want you to work on?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to today' }).click()
+  await page.getByRole('button', { name: 'Build a sentence' }).click()
+  await expect(page.getByRole('heading', { name: 'Build a sentence' })).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Conversation study timer' })).toContainText('Tracking')
   await page.getByRole('button', { name: 'Back to today' }).click()
   await page.getByRole('button', { name: 'Coach phrase card' }).click()
   const card = page.getByRole('region', { name: 'Take it to practice' })

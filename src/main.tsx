@@ -101,6 +101,7 @@ function NihongoOverview({ state, ready, resume, name, familyAvailable }: {
             </a>
             : null}
           {!primary && !resume && <a className="button primary" href="#lessons">Open the roadmap</a>}
+          <a className="button" href={lessonPath(primary ?? lastLesson, 'study', 'sentence-practice')}>Build a sentence</a>
           {ready && !state.plan?.startDate && <a className="button" href={studyPlanLink}>Set your Day 1 date</a>}
         </div>
       </div>

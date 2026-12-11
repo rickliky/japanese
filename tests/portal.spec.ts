@@ -1,7 +1,55 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { addDays, jstDate } from '../src/progress.ts'
+
+async function trackStudyClips(page: Page) {
+  // Wait for native playback: WebKit may fetch media outside Playwright’s network events.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', { value: undefined })
+    const BrowserAudio = window.Audio
+    const heardClips: string[] = []
+    Object.defineProperty(window, 'heardClips', { value: heardClips })
+    Object.defineProperty(window, 'Audio', { value: function (source: string) {
+      const player = new BrowserAudio(source)
+      player.addEventListener('ended', () => heardClips.push(player.currentSrc))
+      return player
+    } })
+  })
+  return () => page.evaluate(() => Reflect.get(window, 'heardClips') as string[])
+}
+
+test('sentence practice opens from Nihongo and hides answers until requested', async ({ page }) => {
+  const heardClips = await trackStudyClips(page)
+  await page.goto('./#nihongo')
+  await page.getByRole('link', { name: 'Build a sentence' }).click()
+  await expect(page).toHaveURL(/#lesson\/day-001\/study\/sentence-practice$/)
+  const practice = page.locator('#activity-sentence-practice')
+  await expect(practice.locator('summary').first()).toBeFocused()
+  await expect(practice.getByText('I like playing table tennis.', { exact: true })).toBeVisible()
+  await expect(practice.getByRole('button', { name: 'Listen slowly: model sentence' })).toBeEnabled()
+  await practice.getByRole('button', { name: 'Next: change the action' }).click()
+  await expect(practice.getByRole('heading', { name: '2. Change the action' })).toBeFocused()
+  await expect(practice.getByText('I like listening to music.', { exact: true })).toBeHidden()
+  await practice.getByRole('button', { name: 'Reveal the sentence' }).click()
+  await expect(practice.getByText('I like listening to music.', { exact: true })).toBeVisible()
+  await practice.getByLabel('Action to swap in').selectOption({ label: 'Watch films' })
+  await expect(practice.getByText('I like watching films.', { exact: true })).toBeHidden()
+  await practice.getByRole('button', { name: 'Reveal the sentence' }).click()
+  await expect(practice.getByText('I like watching films.', { exact: true })).toBeVisible()
+  await practice.getByRole('button', { name: 'Next: answer a question' }).click()
+  const question = practice.getByText('What do you like doing on your days off?', { exact: true })
+  await expect(question).toBeHidden()
+  await practice.getByRole('button', { name: 'Listen at natural speed: conversation question' }).click()
+  await expect.poll(heardClips, { timeout: 10000 }).toEqual([expect.stringMatching(/\/japanese\/audio\/clip-[\da-f]+\.mp3$/)])
+  await expect(question).toBeHidden()
+  await practice.getByText('Show the question and an example reply').click()
+  await expect(question).toBeVisible()
+  await practice.getByLabel('Pick a sentence pattern').selectOption({ label: 'Say what you want to do' })
+  await expect(practice.getByText('I want to play table tennis.', { exact: true })).toBeVisible()
+  await expect(question).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Study timer' })).toContainText('Tracking time on this step.')
+})
 
 test('Pages subpath, reload, ruby and small-screen layout', async ({ page }) => {
   await page.goto('./')
@@ -170,17 +218,7 @@ test('study time follows the lesson and saves without entering minutes', async (
 
 test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data intact', async ({ page, browser }, testInfo) => {
   // Lesson clips must work even on a device without a Japanese speech engine.
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'speechSynthesis', { value: undefined })
-    const BrowserAudio = window.Audio
-    const heardClips: string[] = []
-    Object.defineProperty(window, 'heardClips', { value: heardClips })
-    Object.defineProperty(window, 'Audio', { value: function (source: string) {
-      const player = new BrowserAudio(source)
-      player.addEventListener('ended', () => heardClips.push(player.currentSrc))
-      return player
-    } })
-  })
+  const heardClips = await trackStudyClips(page)
   await page.goto('./')
   await page.getByRole('link', { name: 'Open Nihongo', exact: true }).click()
   await page.getByRole('link', { name: 'Start Day 1' }).click()
@@ -204,11 +242,8 @@ test('Day 1 attempts autosave, progress round-trips, and a conflict leaves data 
   await expect(listening.locator('[lang=ja]').filter({ hasText: /出身/ })).toHaveCount(0)
   const answer = listening.getByRole('button', { name: 'Where are you from?' })
   await expect(answer).toBeDisabled()
-  const heardClips = () => page.evaluate(() => Reflect.get(window, 'heardClips') as string[])
   const verifyPlayback = async (button: string, expectedClips: number) => {
     await listening.getByRole('button', { name: button }).click()
-    // WebKit may fetch media outside the network events exposed to Playwright.
-    // Wait for the native playback to finish rather than intercepting the fetch.
     await expect.poll(async () => (await heardClips()).length, { timeout: 10000 }).toBe(expectedClips)
     await expect(answer).toBeEnabled({ timeout: 10000 })
     const clip = (await heardClips()).at(-1)

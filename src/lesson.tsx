@@ -9,13 +9,14 @@ import { PersonalPractice } from './learner-profile.tsx'
 import { completedStudySteps, currentIntroductionId, introducedBy, kanaFor, lessonResult, minimumKanaCorrect, quizId, scheduleLabels, type DailyAssessment, type LessonSchedule } from './learning.ts'
 import { formatStudyDate, jstDate, totalMinutes, zeroMinutes, type Assistance, type Check, type Score, type Session, type Source } from './progress.ts'
 import type { LearnerProfile } from './profile.ts'
+import { SentencePractice } from './sentence-practice.tsx'
 import { errorMessage, recordId } from './storage.ts'
 import { StudyFocus } from './study-focus.tsx'
 import { studyConflict } from './sync.ts'
 import { useStudyDraft, type DraftConnection } from './use-draft.ts'
 import { useStudyTimer } from './use-study-timer.ts'
 
-export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study', section?: CheckKind | StudyActivity) =>
+export const lessonPath = (lesson: Lesson, mode: 'study' | 'check' | 'log' = 'study', section?: CheckKind | StudyActivity | 'sentence-practice') =>
   `#lesson/${lessonId(lesson.day)}/${mode}${section ? `/${section}` : ''}`
 export const studyPlanLink = '#progress/plan'
 
@@ -263,6 +264,10 @@ function LessonStudy({ exercise, reviewIds, record, profile, steps, moveTo, time
       <p>Play each example slowly and copy it aloud. The text is there if you want to follow along.</p>
       <SpeakingModels lesson={lesson} preferences={preferences} audio={audio} />
       <PersonalPractice day={lesson.day} profile={profile} preferences={preferences} audio={audio} />
+      <details className="study-activity" id="activity-sentence-practice">
+        <summary>Build a sentence · 5-minute speaking practice</summary>
+        <SentencePractice preferences={preferences} audio={audio} />
+      </details>
       <p>Take 5–10 minutes with a Japanese-speaking friend. If no one is available, use a voice tutor or record yourself and label that practice accordingly.</p>
       <details>
         <summary>Practising with a friend or voice tutor away from this page?</summary>

@@ -7,6 +7,7 @@ import { CourseTimer } from './course-timer.tsx'
 import { AudioButtons, Japanese, PhraseView, type Audio, type Preferences } from './japanese.tsx'
 import { shuffled } from './learning.ts'
 import { addDays, formatStudyDate, jstDate } from './progress.ts'
+import { SentencePractice } from './sentence-practice.tsx'
 import { errorMessage } from './storage.ts'
 import { useSyncedStudyTime } from './use-synced-study-time.ts'
 
@@ -18,7 +19,7 @@ const focusLabels: Record<ConversationFocus, string> = {
   clarification: 'Ask for repetition or check the important detail back.',
 }
 const speakingLabels = ['Tried but could not reply yet', 'Needed the model', 'Partly answered or needed a hint', 'Answered without a model', 'Adapted independently']
-type Screen = 'today' | 'reflection' | 'checkIn' | 'coach' | 'review' | 'kana' | 'fieldNotes'
+type Screen = 'today' | 'reflection' | 'checkIn' | 'coach' | 'review' | 'kana' | 'fieldNotes' | 'sentencePractice'
 type Review = NonNullable<ReturnType<typeof latestConversationReview>>
 
 function attemptedCount(clues: ConversationClue[], study: ConversationStudy) {
@@ -89,6 +90,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
   const titles: Record<Screen, string> = {
     today: 'Your next practice', checkIn: 'Communication check-in', coach: 'Coach rehearsal', review: 'Phrase review',
     kana: 'Optional kana check', fieldNotes: 'Take it to practice', reflection: 'Reflect on a real conversation',
+    sentencePractice: 'Build a sentence',
   }
   const descriptions: Record<Screen, string> = {
     today: due ? focusLabels[review.focus] : !baselineDone ? 'Find your starting point before rehearsing a real conversation.'
@@ -99,6 +101,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
     kana: 'Two quick reading clues. These don’t affect speaking or listening practice.',
     fieldNotes: 'Pick one question and one way to ask for clarification. One useful exchange is enough.',
     reflection: 'Save one thing you heard or wanted to say. That will guide the next review.',
+    sentencePractice: 'A short speaking warm-up for your next conversation.',
   }
 
   return <div className="course-layout conversation-course">
@@ -134,6 +137,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
         <button type="button" className="primary course-primary" onClick={() => open(next)}>{nextLabel}</button>
         <div className="actions course-secondary">
           {next !== 'fieldNotes' && <button type="button" className="course-link" onClick={() => open('fieldNotes')}>Coach phrase card</button>}
+          {baselineDone && <button type="button" className="course-link" onClick={() => open('sentencePractice')}>Build a sentence</button>}
           <button type="button" className="course-link" onClick={() => open('reflection')}>Log an encounter</button>
         </div>
         {review && !due && <p className="muted">Review scheduled for {formatStudyDate(review.date)} JST.</p>}
@@ -146,6 +150,7 @@ export function ConversationStudyView({ id, name, study, today, save, audio, pre
         finishLabel="Back to practice" finish={() => open('today')} />}
       {screen === 'review' && reviewRun && <ClueSeries clues={[reviewRun.clue]} study={study} save={save} {...playback}
         reviewOf={reviewRun.trigger} finishLabel="Finish review" finish={() => open('today')} />}
+      {screen === 'sentencePractice' && <SentencePractice {...playback} />}
       {screen === 'fieldNotes' && <>
         <div className="phrase-grid course-phrases">{coachPhrases.map(phrase => <PhraseView key={phrase[0]} phrase={phrase}
           preferences={preferences} audio={audio} audioSubject={phrase[2]} />)}</div>

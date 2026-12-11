@@ -5,13 +5,17 @@ import { join, resolve } from 'node:path'
 import { kanaRows } from '../content/kana.ts'
 import { interviewBank, japaneseText, lessons } from '../content/lessons.ts'
 import { conversationAudio } from '../content/conversation.ts'
+import { sentencePracticeAudio } from '../content/sentence-practice.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const directory = join(root, 'audio')
 const manifestPath = join(root, 'content', 'study-audio.json')
 const endpoint = 'http://127.0.0.1:50021'
 const style = process.argv[2]
-const conversationOnly = process.argv.includes('--conversation', 3)
+const targetedAudio = new Set([
+  ...(process.argv.includes('--conversation', 3) ? conversationAudio : []),
+  ...(process.argv.includes('--sentence-practice', 3) ? sentencePracticeAudio : []),
+].map(japaneseText))
 if (!/^\d+$/.test(style ?? '')) throw new Error('Provide a VOICEVOX Nemo talk style ID as the first argument.')
 
 const work = new Map()
@@ -46,6 +50,7 @@ for (const lesson of lessons) {
 }
 for (const { japanese } of Object.values(interviewBank)) addPhrase(japanese, true)
 for (const japanese of conversationAudio) addPhrase(japanese, true)
+for (const japanese of sentencePracticeAudio) addPhrase(japanese, true)
 
 const [speakerResponse, versionResponse] = await Promise.all([
   fetch(`${endpoint}/speakers`, { signal: AbortSignal.timeout(5000) }),
@@ -102,11 +107,10 @@ const previous = await readFile(manifestPath, 'utf8').then(JSON.parse, error => 
   if (error.code === 'ENOENT') return {}
   throw error
 })
-const manifest = conversationOnly ? { ...previous } : {}
-const conversationTexts = new Set([...conversationAudio].map(japaneseText))
+const manifest = targetedAudio.size ? { ...previous } : {}
 const generated = new Map()
 for (const entry of work.values()) {
-  if (conversationOnly && (!conversationTexts.has(entry.text) || (previous[entry.text]?.natural && previous[entry.text]?.slow))) continue
+  if (targetedAudio.size && (!targetedAudio.has(entry.text) || (previous[entry.text]?.natural && previous[entry.text]?.slow))) continue
   const key = JSON.stringify([entry.spoken, entry.kana, entry.slow])
   let clip = generated.get(key)
   if (!clip) {
